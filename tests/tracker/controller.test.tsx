@@ -1,0 +1,113 @@
+import { StrictMode } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { useBoardController } from '@/feature/tracker/presentation/useBoardController';
+import type { TrackerServices } from '@/feature/tracker/domain/BoardRepository';
+import type { AppResult } from '@/core/result/AppResult';
+import type { Board } from '@/feature/tracker/domain/Board';
+import { board } from './fixtures';
+function fixture() {
+  const sessions: ((value: boolean) => void)[] = [];
+  const boards: ((value: AppResult<Board>) => void)[] = [];
+  const stopSession = vi.fn();
+  const stopBoard = vi.fn();
+  const services: TrackerServices = {
+    session: {
+      observe(next) {
+        sessions.push(next);
+        return stopSession;
+      },
+      signIn: async () => ({ ok: true, value: undefined }),
+      signOut: async () => ({ ok: true, value: undefined }),
+    },
+    board: {
+      subscribe(next) {
+        boards.push(next);
+        return stopBoard;
+      },
+      change: vi.fn(async (): Promise<AppResult<void>> => ({
+        ok: true,
+        value: undefined,
+      })),
+    },
+  };
+  return { services, sessions, boards, stopSession, stopBoard };
+}
+describe('screen ownership', () => {
+  it('cleans Strict Mode subscriptions and ignores stale board results after sign out', async () => {
+    const f = fixture();
+    const { result, unmount } = renderHook(
+      () => useBoardController(f.services, vi.fn()),
+      { wrapper: StrictMode },
+    );
+    expect(f.stopSession).toHaveBeenCalledTimes(1);
+    act(() => f.sessions.at(-1)!(true));
+    act(() => f.boards.at(-1)!({ ok: true, value: board }));
+    expect(result.current.state.phase).toBe('ready');
+    const stale = f.boards.at(-1)!;
+    act(() => f.sessions.at(-1)!(false));
+    act(() => stale({ ok: true, value: board }));
+    expect(result.current.state.board).toBeNull();
+    expect(result.current.state.phase).toBe('signedOut');
+    unmount();
+    expect(f.stopBoard).toHaveBeenCalled();
+  });
+  it('serializes writes and emits effects only to the current route callback', async () => {
+    const f = fixture();
+    let finish!: (value: AppResult<void>) => void;
+    f.services.board.change = vi.fn(
+      () =>
+        new Promise<AppResult<void>>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const old = vi.fn(),
+      current = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ effect }) => useBoardController(f.services, effect),
+      { initialProps: { effect: old } },
+    );
+    act(() => f.sessions[0]!(true));
+    act(() => f.boards[0]!({ ok: true, value: board }));
+    const change = {
+      key: 'availability:opening',
+      before: null,
+      after: { state: 'closed' as const },
+    };
+    act(() => {
+      void result.current.change(change);
+      void result.current.change(change);
+    });
+    expect(f.services.board.change).toHaveBeenCalledTimes(1);
+    rerender({ effect: current });
+    await act(async () => finish({ ok: true, value: undefined }));
+    expect(old).not.toHaveBeenCalled();
+    expect(current).toHaveBeenCalledTimes(1);
+    expect(result.current.state.undo).toEqual(change);
+  });
+  it('ignores a write completion after sign out even when the repository ignores abort', async () => {
+    const f = fixture();
+    let finish!: (value: AppResult<void>) => void;
+    f.services.board.change = vi.fn(
+      () =>
+        new Promise<AppResult<void>>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const effect = vi.fn();
+    const { result } = renderHook(() => useBoardController(f.services, effect));
+    act(() => f.sessions[0]!(true));
+    act(() => f.boards[0]!({ ok: true, value: board }));
+    act(() => {
+      void result.current.change({
+        key: 'opening',
+        before: null,
+        after: { state: 'submitted' },
+      });
+    });
+    act(() => f.sessions[0]!(false));
+    await act(async () => finish({ ok: true, value: undefined }));
+    await waitFor(() => expect(result.current.state.phase).toBe('signedOut'));
+    expect(effect).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'netanelca2@gmail.com';
+    }
+    match /boards/career {
+      allow get: if isOwner();
+      match /openings/{id} { allow read: if isOwner(); }
+      match /applications/{id} { allow read: if isOwner(); }
+      match /resumes/{id} { allow read: if isOwner(); }
+      match /statuses/{key} {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && key.matches('[A-Za-z0-9:_-]{1,100}')
+          && request.resource.data.keys().hasOnly(['state', 'resume'])
+          && ((key.matches('availability:.*')
+              && request.resource.data.keys().hasOnly(['state'])
+              && request.resource.data.state in ['open', 'closed'])
+            || (key.matches('history:.*')
+              && request.resource.data.state in ['unsubmitted', 'applied', 'receipt', 'interview', 'rejected', 'decision'])
+            || (!key.matches('availability:.*') && !key.matches('history:.*')
+              && request.resource.data.state in ['submitted', 'confirmed']))
+          && (!('resume' in request.resource.data)
+            || (request.resource.data.resume is string && request.resource.data.resume.size() <= 250));
+      }
+    }
+  }
+}

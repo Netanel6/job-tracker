@@ -1,0 +1,591 @@
+'use client';
+import { useState, type ReactNode } from 'react';
+import { Button } from '@/core/designsystem/Button';
+import type { Board, Status, StatusChange } from '../domain/Board';
+import { applicationStatus } from '../domain/Board';
+import type { BoardState } from './BoardModel';
+const openingStates = {
+  open: 'טרם הוגשה',
+  submitted: 'הוגשה · ממתין לאישור',
+  confirmed: 'אישור קבלה מהמעסיק',
+};
+const historyStates = {
+  unsubmitted: 'טרם הוגשה',
+  applied: 'הוגש',
+  receipt: 'אישור קבלה',
+  interview: 'ראיון',
+  rejected: 'דחייה',
+  decision: 'ממתין להחלטה',
+};
+const availabilityStates = { open: 'פתוחה', closed: 'נסגרה/בוטלה' };
+const tracks = { tech: 'הייטק', general: 'כללי ויציב', unknown: 'טרם סווג' };
+const resumeUrl = (id: string) =>
+  'https://chatgpt.com/library?file_id=' +
+  encodeURIComponent(id) +
+  '&account_id=personal';
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+function Select({
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  value: string;
+  options: Readonly<Record<string, string>>;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="control">
+      {label}
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {Object.entries(options).map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function StatusControls({
+  board,
+  recordKey,
+  value,
+  disabled,
+  change,
+}: {
+  board: Board;
+  recordKey: string;
+  value: Status;
+  disabled: boolean;
+  change: (change: StatusChange) => void;
+}) {
+  function save(key: string, after: Status | null) {
+    change({ key, before: board.statuses[key] ?? null, after });
+  }
+  const history = recordKey.startsWith('history:');
+  const availableKey = 'availability:' + recordKey;
+  return (
+    <div className="status-controls">
+      <Select
+        label="סטטוס הגשה"
+        value={value.state}
+        options={history ? historyStates : openingStates}
+        disabled={disabled}
+        onChange={(state) =>
+          save(
+            recordKey,
+            !history && state === 'open'
+              ? null
+              : {
+                  state: state as Status['state'],
+                  ...(value.resume !== undefined
+                    ? { resume: value.resume }
+                    : {}),
+                },
+          )
+        }
+      />
+      <Select
+        label="מצב המשרה"
+        value={board.statuses[availableKey]?.state ?? 'open'}
+        options={availabilityStates}
+        disabled={disabled}
+        onChange={(state) =>
+          save(availableKey, { state: state as 'open' | 'closed' })
+        }
+      />
+      {!['open', 'unsubmitted', 'decision'].includes(value.state) && (
+        <Select
+          label="קורות חיים שנשלחו"
+          value={value.resume ?? ''}
+          options={{
+            '': 'לא תועד',
+            ...Object.fromEntries(
+              board.resumes.map((cv) => [cv.file, cv.file]),
+            ),
+            ...(value.resume ? { [value.resume]: value.resume } : {}),
+          }}
+          disabled={disabled}
+          onChange={(resume) =>
+            save(recordKey, {
+              state: value.state,
+              resume,
+            })
+          }
+        />
+      )}
+    </div>
+  );
+}
+function BoardContent({
+  board,
+  busy,
+  change,
+  onCopy,
+}: {
+  board: Board;
+  busy: boolean;
+  change: (change: StatusChange) => void;
+  onCopy: (text: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [track, setTrack] = useState('');
+  const [progress, setProgress] = useState('');
+  const [availability, setAvailability] = useState('');
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [historyFilter, setHistoryFilter] = useState('');
+  const [historyAvailability, setHistoryAvailability] = useState('');
+  const [source, setSource] = useState('');
+  const disabled = busy || !board.connected;
+  const openings = board.openings.filter(
+    (job) =>
+      (job.company + ' ' + job.role + ' ' + job.location)
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()) &&
+      (!track || job.track === track) &&
+      (!progress || (board.statuses[job.id]?.state ?? 'open') === progress) &&
+      (!availability ||
+        (board.statuses['availability:' + job.id]?.state ?? 'open') ===
+          availability),
+  );
+  const applications = board.applications.filter(
+    (row) =>
+      (row.company + ' ' + row.role)
+        .toLowerCase()
+        .includes(historyQuery.trim().toLowerCase()) &&
+      (!historyFilter ||
+        applicationStatus(row, board.statuses).state === historyFilter) &&
+      (!source || row.origin === source) &&
+      (!historyAvailability ||
+        (board.statuses['availability:history:' + row.id]?.state ?? 'open') ===
+          historyAvailability),
+  );
+  return (
+    <>
+      <header className="top">
+        <div className="shell bar">
+          <strong>לוח חיפוש עבודה</strong>
+          <nav aria-label="ניווט בלוח">
+            <a href="#openings">משרות</a>
+            <a href="#applications">מעקב הגשות</a>
+            <a href="#resumes">קורות חיים</a>
+          </nav>
+          <span className="private">לוח פרטי</span>
+        </div>
+      </header>
+      <main className="shell">
+        <section className="hero">
+          <div>
+            <p className="eyebrow">הצעד הבא בקריירה</p>
+            <h1>משרות ומועמדויות</h1>
+            <p>מעקב מרוכז אחר הזדמנויות, הגשות ומצב המשרות.</p>
+          </div>
+          <div className="datebox">
+            <span>סריקת דואר אחרונה</span>
+            <time dateTime={board.scannedAt}>
+              {new Intl.DateTimeFormat('he-IL', {
+                timeZone: 'Asia/Jerusalem',
+                dateStyle: 'short',
+                timeStyle: 'short',
+              }).format(new Date(board.scannedAt))}
+            </time>
+          </div>
+        </section>
+        <section id="openings" aria-labelledby="openings-title">
+          <h2 id="openings-title">משרות לבחינה</h2>
+          <div className="filters opening-filters">
+            <label>
+              חיפוש משרה
+              <input value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <Select
+              label="מסלול"
+              value={track}
+              options={{ '': 'כל המסלולים', ...tracks }}
+              onChange={setTrack}
+            />
+            <Select
+              label="סינון סטטוס הגשה"
+              value={progress}
+              options={{ '': 'כל ההגשות', ...openingStates }}
+              onChange={setProgress}
+            />
+            <Select
+              label="סינון מצב משרה"
+              value={availability}
+              options={{ '': 'כל המצבים', ...availabilityStates }}
+              onChange={setAvailability}
+            />
+          </div>
+          <p>
+            {openings.length} מתוך {board.openings.length} משרות
+          </p>
+          <div className="grid">
+            {openings.map((job) => {
+              const status = board.statuses[job.id] ?? { state: 'open' };
+              const closed =
+                board.statuses['availability:' + job.id]?.state === 'closed';
+              const cv = board.resumes.find((cv) => cv.id === job.cv);
+              const request =
+                'כן, אני מאשר להגיש בשמי למשרה ' +
+                job.role +
+                ' ב־' +
+                job.company +
+                ' בלבד, דרך ' +
+                job.url +
+                '. לפני שליחה, בדוק שהמשרה פתוחה ושלא כבר הגשתי אליה. השתמש בפרטי הקשר האישיים בלבד ובקובץ ' +
+                (cv?.file ?? 'קורות החיים המתאימים') +
+                ' רק אם הפרטים בו עדכניים. דווח איזה קובץ נשלח ואם התקבל אישור.';
+              return (
+                <article
+                  className="opening-card"
+                  key={job.id}
+                  id={'job-' + job.id}
+                >
+                  <div className="opening-labels">
+                    <span className="badge">{tracks[job.track]}</span>
+                    <span
+                      className={'badge ' + (closed ? 'rejected' : 'receipt')}
+                    >
+                      {closed ? 'נסגרה/בוטלה' : 'פתוחה'}
+                    </span>
+                  </div>
+                  <h3 dir="auto">{job.company}</h3>
+                  <p className="opening-role" dir="auto">
+                    {job.role}
+                  </p>
+                  <p>{job.location} · שכר לא ידוע</p>
+                  <p>{job.fit}</p>
+                  <p className="opening-gap">{job.gap}</p>
+                  <div className="opening-actions">
+                    <Link href={job.url}>
+                      {closed
+                        ? 'צפייה במודעה שנסגרה'
+                        : job.checkDuplicate
+                          ? 'פתיחת מודעה · בדוק כפילות'
+                          : 'פתיחת טופס הגשה'}
+                    </Link>
+                    <a
+                      href={'#job-' + job.id}
+                      aria-label={'קישור למשרה ' + job.company}
+                    >
+                      קישור למשרה
+                    </a>
+                  </div>
+                  <StatusControls
+                    board={board}
+                    recordKey={job.id}
+                    value={status}
+                    disabled={disabled}
+                    change={change}
+                  />
+                  <details>
+                    <summary>פרטים והגשה בעזרת הצ׳אט</summary>
+                    <dl>
+                      <dt>מקור</dt>
+                      <dd>
+                        <Link href={job.url}>{job.source}</Link>
+                      </dd>
+                      <dt>קורות חיים מוצעים</dt>
+                      <dd>
+                        {cv && (
+                          <Link href={resumeUrl(cv.libraryId)}>{cv.file}</Link>
+                        )}
+                      </dd>
+                      {job.portfolio &&
+                        board.resumes
+                          .filter((cv) => cv.id === 'portfolio')
+                          .map((cv) => (
+                            <dd key={cv.id}>
+                              <Link href={resumeUrl(cv.libraryId)}>
+                                {cv.file}
+                              </Link>
+                            </dd>
+                          ))}
+                    </dl>
+                    <p>
+                      שליחת מועמדות דורשת אישור מפורש לכל משרה. בדוק שהפרטים
+                      בקורות החיים עדכניים.
+                    </p>
+                    <Link
+                      href={
+                        'https://mail.google.com/mail/u/?authuser=' +
+                        encodeURIComponent(board.ownerEmail) +
+                        '#search/' +
+                        encodeURIComponent(
+                          'in:anywhere "' +
+                            job.company.replaceAll('"', '') +
+                            '"',
+                        )
+                      }
+                    >
+                      חיפוש אישור ב־Gmail
+                    </Link>
+                    <textarea
+                      aria-label={'בקשת הגשה עבור ' + job.company}
+                      value={request}
+                      readOnly
+                    />
+                    <Button disabled={closed} onClick={() => onCopy(request)}>
+                      העתקת בקשת הגשה
+                    </Button>
+                    {closed && (
+                      <p>
+                        המשרה סגורה; אפשר לצפות בפרטים אך לא להעתיק בקשת הגשה.
+                      </p>
+                    )}
+                  </details>
+                </article>
+              );
+            })}
+          </div>
+          {!openings.length && <p>לא נמצאו משרות לפי הסינון.</p>}
+        </section>
+        <section id="applications" aria-labelledby="applications-title">
+          <h2 id="applications-title">מעקב הגשות</h2>
+          <div className="metrics">
+            {[
+              [
+                'הגשות',
+                board.applications.filter(
+                  (r) =>
+                    !['decision', 'unsubmitted', 'open'].includes(
+                      applicationStatus(r, board.statuses).state,
+                    ),
+                ).length,
+              ],
+              [
+                'אישורי קבלה',
+                board.applications.filter(
+                  (r) =>
+                    applicationStatus(r, board.statuses).state === 'receipt',
+                ).length,
+              ],
+              [
+                'ראיונות',
+                board.applications.filter(
+                  (r) =>
+                    applicationStatus(r, board.statuses).state === 'interview',
+                ).length,
+              ],
+              [
+                'דחיות',
+                board.applications.filter(
+                  (r) =>
+                    applicationStatus(r, board.statuses).state === 'rejected',
+                ).length,
+              ],
+            ].map(([label, count]) => (
+              <div className="metric" key={label}>
+                <b>{count}</b>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+          <div className="filters">
+            <label>
+              חיפוש במעקב
+              <input
+                value={historyQuery}
+                onChange={(e) => setHistoryQuery(e.target.value)}
+              />
+            </label>
+            <Select
+              label="סינון הגשות במעקב"
+              value={historyFilter}
+              options={{ '': 'כל הסטטוסים', ...historyStates }}
+              onChange={setHistoryFilter}
+            />
+            <Select
+              label="סינון מקור"
+              value={source}
+              options={{
+                '': 'כל המקורות',
+                ...Object.fromEntries(
+                  board.applications.map((row) => [row.origin, row.origin]),
+                ),
+              }}
+              onChange={setSource}
+            />
+            <Select
+              label="סינון מצב במעקב"
+              value={historyAvailability}
+              options={{ '': 'כל המצבים', ...availabilityStates }}
+              onChange={setHistoryAvailability}
+            />
+          </div>
+          <p>
+            {applications.length} מתוך {board.applications.length} רשומות
+          </p>
+          <div className="ledger table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>חברה ומשרה</th>
+                  <th>סטטוס</th>
+                  <th>מקור ותאריך</th>
+                  <th>פרטים</th>
+                </tr>
+              </thead>
+              <tbody>
+                {applications.map((row) => {
+                  const status = applicationStatus(row, board.statuses);
+                  return (
+                    <tr key={row.id} id={'application-' + row.id}>
+                      <td>
+                        <strong dir="auto">{row.company}</strong>
+                        <small dir="auto">{row.role}</small>
+                        <small>{tracks[row.track]}</small>
+                      </td>
+                      <td>
+                        <StatusControls
+                          board={board}
+                          recordKey={'history:' + row.id}
+                          value={status}
+                          disabled={disabled}
+                          change={change}
+                        />
+                      </td>
+                      <td>
+                        {row.origin}
+                        <small>
+                          {status.state === 'unsubmitted'
+                            ? 'טרם הוגשה'
+                            : (row.date ?? 'לא תועד')}
+                        </small>
+                      </td>
+                      <td>
+                        <details>
+                          <summary>פרטי המועמדות</summary>
+                          <p>{row.summary}</p>
+                          <p>שכר: {row.salary || 'לא ידוע'}</p>
+                          {row.links.map(([label, url]) => (
+                            <p key={url}>
+                              <Link href={url}>{label}</Link>
+                            </p>
+                          ))}
+                          {status.state === 'decision' && (
+                            <p>נדרש אישור מפורש להגשה למשרה זו.</p>
+                          )}
+                        </details>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!applications.length && <p>לא נמצאו רשומות לפי הסינון.</p>}
+        </section>
+        <section id="resumes">
+          <h2>קורות חיים וקבצים</h2>
+          <ul>
+            {board.resumes.map((cv) => (
+              <li key={cv.id}>
+                <Link href={resumeUrl(cv.libraryId)}>{cv.file}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+    </>
+  );
+}
+export function TrackerScreen({
+  state,
+  authenticate,
+  change,
+  onCopy,
+  onReload,
+}: {
+  state: BoardState;
+  authenticate: (signingIn: boolean) => void;
+  change: (change: StatusChange, undo?: boolean) => void;
+  onCopy: (text: string) => void;
+  onReload: () => void;
+}) {
+  if (state.phase === 'signedOut' || state.phase === 'connecting')
+    return (
+      <section className="cloud-access">
+        <h1>לוח חיפוש עבודה</h1>
+        <p>התחבר עם חשבון Google שלך כדי לפתוח את הלוח.</p>
+        <Button
+          disabled={state.busy || state.phase === 'connecting'}
+          onClick={() => authenticate(true)}
+        >
+          כניסה עם Google
+        </Button>
+        {state.error && <p role="alert">{state.error}</p>}
+      </section>
+    );
+  return (
+    <>
+      <div className="cloud-session">
+        <span role="status">
+          {state.board?.connected
+            ? 'מחובר · מסונכרן בענן'
+            : state.phase === 'loading'
+              ? 'טוען את הלוח…'
+              : 'ממתין לחיבור לענן'}
+        </span>
+        <Button disabled={state.busy} onClick={() => authenticate(false)}>
+          התנתקות
+        </Button>
+      </div>
+      {state.error && (
+        <div className="shell" role="alert">
+          {state.error}
+        </div>
+      )}
+      {state.phase === 'error' && (
+        <p className="shell">
+          <Button onClick={onReload}>טעינה מחדש</Button>
+        </p>
+      )}
+      {state.board && (
+        <BoardContent
+          board={state.board}
+          busy={state.busy}
+          change={change}
+          onCopy={onCopy}
+        />
+      )}
+      {state.undo && (
+        <div className="status-notice">
+          <span>העדכון נשמר</span>
+          <Button
+            disabled={state.busy || !state.board?.connected}
+            onClick={() => {
+              if (state.undo)
+                change(
+                  {
+                    key: state.undo.key,
+                    before: state.undo.after,
+                    after: state.undo.before,
+                  },
+                  true,
+                );
+            }}
+          >
+            ביטול השינוי האחרון
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
