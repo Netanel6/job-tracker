@@ -1,7 +1,7 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/core/designsystem/Button';
-import type { Board, Status, StatusChange } from '../domain/Board';
+import type { Board, Opening, Status, StatusChange } from '../domain/Board';
 import { applicationStatus } from '../domain/Board';
 import type { BoardState } from './BoardModel';
 const openingStates = {
@@ -17,6 +17,18 @@ const historyStates = {
   rejected: 'דחייה',
   decision: 'ממתין להחלטה',
 };
+const openingViews = [
+  ['ready', 'להגשה'],
+  ['applied', 'הוגשו'],
+  ['closed', 'סגורות'],
+  ['all', 'הכול'],
+] as const;
+type OpeningView = (typeof openingViews)[number][0];
+const openingDate = new Intl.DateTimeFormat('he-IL', {
+  timeZone: 'Asia/Jerusalem',
+  day: 'numeric',
+  month: 'numeric',
+});
 const availabilityStates = { open: 'פתוחה', closed: 'נסגרה/בוטלה' };
 const tracks = { tech: 'הייטק', general: 'כללי ויציב', unknown: 'טרם סווג' };
 const resumeUrl = (id: string) =>
@@ -132,6 +144,17 @@ function StatusControls({
     </div>
   );
 }
+function openingGroup(
+  job: Opening,
+  statuses: Board['statuses'],
+): Exclude<OpeningView, 'all'> {
+  if (statuses['availability:' + job.id]?.state === 'closed') return 'closed';
+  return (statuses[job.id]?.state ?? 'open') === 'open' ? 'ready' : 'applied';
+}
+function linkedOpeningId() {
+  const hash = typeof window === 'undefined' ? '' : window.location.hash;
+  return hash.startsWith('#job-') ? hash.slice(1) : '';
+}
 function BoardContent({
   board,
   busy,
@@ -145,24 +168,50 @@ function BoardContent({
 }) {
   const [query, setQuery] = useState('');
   const [track, setTrack] = useState('');
-  const [progress, setProgress] = useState('');
-  const [availability, setAvailability] = useState('');
+  const [openingView, setOpeningView] = useState<OpeningView>(() =>
+    linkedOpeningId() ? 'all' : 'ready',
+  );
+  useEffect(() => {
+    const id = linkedOpeningId();
+    if (id) document.getElementById(id)?.scrollIntoView?.();
+  }, []);
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyFilter, setHistoryFilter] = useState('');
   const [historyAvailability, setHistoryAvailability] = useState('');
   const [source, setSource] = useState('');
   const disabled = busy || !board.connected;
-  const openings = board.openings.filter(
-    (job) =>
-      (job.company + ' ' + job.role + ' ' + job.location)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()) &&
-      (!track || job.track === track) &&
-      (!progress || (board.statuses[job.id]?.state ?? 'open') === progress) &&
-      (!availability ||
-        (board.statuses['availability:' + job.id]?.state ?? 'open') ===
-          availability),
-  );
+  const openingCounts = {
+    ready: 0,
+    applied: 0,
+    closed: 0,
+    all: board.openings.length,
+  };
+  for (const job of board.openings)
+    openingCounts[openingGroup(job, board.statuses)]++;
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const openings = board.openings
+    .filter((job) => {
+      const searchable = [job.company, job.role, job.location]
+        .join(' ')
+        .toLowerCase();
+      return (
+        (openingView === 'all' ||
+          openingGroup(job, board.statuses) === openingView) &&
+        (!track || job.track === track) &&
+        terms.every((term) => searchable.includes(term))
+      );
+    })
+    .sort(
+      (a, b) =>
+        (b.addedAt ? Date.parse(b.addedAt) : 0) -
+          (a.addedAt ? Date.parse(a.addedAt) : 0) ||
+        a.company.localeCompare(b.company, 'he') ||
+        a.id.localeCompare(b.id),
+    );
+  function clearOpeningFilters() {
+    setQuery('');
+    setTrack('');
+  }
   const applications = board.applications.filter(
     (row) =>
       (row.company + ' ' + row.role)
@@ -208,10 +257,27 @@ function BoardContent({
         </section>
         <section id="openings" aria-labelledby="openings-title">
           <h2 id="openings-title">משרות לבחינה</h2>
+          <div className="opening-views" role="group" aria-label="תצוגת משרות">
+            {openingViews.map(([key, label]) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={openingView === key}
+                onClick={() => setOpeningView(key)}
+              >
+                {label} <span>{openingCounts[key]}</span>
+              </button>
+            ))}
+          </div>
           <div className="filters opening-filters">
             <label>
               חיפוש משרה
-              <input value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input
+                type="search"
+                placeholder="חברה, תפקיד או עיר"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
             </label>
             <Select
               label="מסלול"
@@ -219,22 +285,18 @@ function BoardContent({
               options={{ '': 'כל המסלולים', ...tracks }}
               onChange={setTrack}
             />
-            <Select
-              label="סינון סטטוס הגשה"
-              value={progress}
-              options={{ '': 'כל ההגשות', ...openingStates }}
-              onChange={setProgress}
-            />
-            <Select
-              label="סינון מצב משרה"
-              value={availability}
-              options={{ '': 'כל המצבים', ...availabilityStates }}
-              onChange={setAvailability}
-            />
           </div>
-          <p>
-            {openings.length} מתוך {board.openings.length} משרות
-          </p>
+          <div className="opening-results">
+            <p role="status">
+              {openings.length} מתוך {openingCounts[openingView]} משרות בתצוגה ·
+              החדשות קודם
+            </p>
+            {(query || track) && (
+              <button type="button" onClick={clearOpeningFilters}>
+                ניקוי חיפוש וסינון
+              </button>
+            )}
+          </div>
           <div className="grid">
             {openings.map((job) => {
               const status = board.statuses[job.id] ?? { state: 'open' };
@@ -259,6 +321,11 @@ function BoardContent({
                 >
                   <div className="opening-labels">
                     <span className="badge">{tracks[job.track]}</span>
+                    {job.addedAt && (
+                      <time className="badge" dateTime={job.addedAt}>
+                        נוספה ב־{openingDate.format(new Date(job.addedAt))}
+                      </time>
+                    )}
                     <span
                       className={'badge ' + (closed ? 'rejected' : 'receipt')}
                     >
@@ -354,7 +421,16 @@ function BoardContent({
               );
             })}
           </div>
-          {!openings.length && <p>לא נמצאו משרות לפי הסינון.</p>}
+          {!openings.length && (
+            <div className="opening-empty">
+              <p>לא נמצאו משרות בתצוגה הזו.</p>
+              {openingView !== 'all' && (
+                <button type="button" onClick={() => setOpeningView('all')}>
+                  חיפוש בכל המשרות
+                </button>
+              )}
+            </div>
+          )}
         </section>
         <section id="applications" aria-labelledby="applications-title">
           <h2 id="applications-title">מעקב הגשות</h2>

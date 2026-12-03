@@ -56,8 +56,12 @@ function state(value: unknown): ApplicationState {
 }
 export function decodeOpening(id: string, value: unknown): Opening {
   const d = object(value);
+  const addedAt = d.addedAt === undefined ? undefined : string(d.addedAt);
+  if (addedAt !== undefined && !Number.isFinite(Date.parse(addedAt)))
+    throw Error('Invalid opening date');
   return {
     id,
+    ...(addedAt === undefined ? {} : { addedAt }),
     company: string(d.company),
     role: string(d.role),
     track: track(d.track),

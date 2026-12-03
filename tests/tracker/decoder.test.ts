@@ -55,3 +55,14 @@ it('rejects array coercion at enum boundaries', () => {
   expect(() => decodeStatus('opening', { state: ['submitted'] })).toThrow();
   expect(() => decodeStatus('history:row', { state: 'confirmed' })).toThrow();
 });
+
+it('accepts an optional date for new openings and rejects malformed timestamps', () => {
+  const opening = board.openings[0]!;
+  const addedAt = '2026-12-03T15:52:45Z';
+  expect(decodeOpening('opening', { ...opening, addedAt }).addedAt).toBe(
+    addedAt,
+  );
+  expect(() =>
+    decodeOpening('opening', { ...opening, addedAt: 'invalid' }),
+  ).toThrow();
+});

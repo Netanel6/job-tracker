@@ -15,6 +15,7 @@ export type Status = Readonly<{
 }>;
 export type Opening = Readonly<{
   id: string;
+  addedAt?: string;
   company: string;
   role: string;
   track: Track;

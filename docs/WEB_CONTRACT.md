@@ -2,16 +2,18 @@
 
 Project: `netanel-job-tracker`. Root: `boards/career`.
 
-| Path                                            | Fields                                                                                                                                          |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| root metadata                                   | `schemaVersion: 2`, `ownerEmail: string`, `scannedAt: ISO timestamp string`                                                                     |
-| `openings/{id}`                                 | `company`, `role`, `track`, `location`, `cv`, `fit`, `gap`, `url`, `source`; optional `portfolio`, `checkDuplicate`, original provenance fields |
-| `applications/{id}`                             | `company`, `role`, `track`, `status`, `origin`, nullable `date`/`resume`; optional `summary`, `salary`, `baseline`, `links: [{label,url}]`      |
-| `resumes/{id}`                                  | `file`, `libraryId`                                                                                                                             |
-| `statuses/{openingId}`                          | `state: submitted or confirmed`, optional `resume`                                                                                              |
-| `statuses/history:{applicationId}`              | `state: unsubmitted, applied, receipt, interview, rejected or decision`, optional `resume`                                                      |
-| `statuses/availability:{openingId}`             | `state: open or closed`                                                                                                                         |
-| `statuses/availability:history:{applicationId}` | `state: open or closed`                                                                                                                         |
+| Path                                            | Fields                                                                                                                                                                     |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| root metadata                                   | `schemaVersion: 2`, `ownerEmail: string`, `scannedAt: ISO timestamp string`                                                                                                |
+| `openings/{id}`                                 | `company`, `role`, `track`, `location`, `cv`, `fit`, `gap`, `url`, `source`; optional `portfolio`, `checkDuplicate`, `addedAt` (ISO timestamp), original provenance fields |
+| `applications/{id}`                             | `company`, `role`, `track`, `status`, `origin`, nullable `date`/`resume`; optional `summary`, `salary`, `baseline`, `links: [{label,url}]`                                 |
+| `resumes/{id}`                                  | `file`, `libraryId`                                                                                                                                                        |
+| `statuses/{openingId}`                          | `state: submitted or confirmed`, optional `resume`                                                                                                                         |
+| `statuses/history:{applicationId}`              | `state: unsubmitted, applied, receipt, interview, rejected or decision`, optional `resume`                                                                                 |
+| `statuses/availability:{openingId}`             | `state: open or closed`                                                                                                                                                    |
+| `statuses/availability:history:{applicationId}` | `state: open or closed`                                                                                                                                                    |
+
+New openings should include their first-added time as `addedAt` (ISO string). Keep it on later updates; for legacy records without a date the UI sorts them after dated openings.
 
 Each vacancy/application/resume is a Firestore object document, not an encoded JSON string.
 IDs remain stable through migration. A missing opening status means not submitted; a missing

@@ -58,12 +58,12 @@ describe('structured board', () => {
         onReload={vi.fn()}
       />,
     );
+    expect(screen.queryByRole('article')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'סגורות 1' }));
     expect(
       screen.getByRole('button', { name: 'העתקת בקשת הגשה', hidden: true }),
     ).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('סינון מצב משרה'), {
-      target: { value: 'open' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'להגשה 0' }));
     expect(screen.queryByRole('article')).toBeNull();
   });
 });
@@ -95,4 +95,103 @@ it('preserves explicitly unknown resume on a later progress change', () => {
     before: { state: 'receipt', resume: '' },
     after: { state: 'interview', resume: '' },
   });
+});
+
+it('shows the latest scan first, supports search and keeps older statuses accessible', () => {
+  const example = board.openings[0]!;
+  const latest = [
+    {
+      ...example,
+      id: 'consist',
+      company: 'Consist / אלעד מערכות',
+      role: 'תמיכה טכנית',
+    },
+    {
+      ...example,
+      id: 'unframe',
+      company: 'Unframe',
+      role: 'Full Stack Software Engineer',
+    },
+    {
+      ...example,
+      id: 'walkme',
+      company: 'WalkMe (SAP)',
+      role: 'Digital Adoption Solutions Engineer',
+    },
+  ].map((job) => ({ ...job, addedAt: '2026-12-03T15:52:45Z' }));
+  render(
+    <TrackerScreen
+      state={{
+        ...initialBoardState,
+        phase: 'ready',
+        board: {
+          ...board,
+          openings: [
+            example,
+            { ...example, id: 'applied', company: 'Applied Inc.' },
+            ...latest,
+          ],
+          statuses: { applied: { state: 'confirmed' } },
+        },
+      }}
+      authenticate={vi.fn()}
+      change={vi.fn()}
+      onCopy={vi.fn()}
+      onReload={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'להגשה 4' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const cards = screen.getAllByRole('article');
+  expect(
+    cards
+      .slice(0, 3)
+      .map((card) => within(card).getByRole('heading').textContent),
+  ).toEqual(
+    expect.arrayContaining([
+      'Consist / אלעד מערכות',
+      'Unframe',
+      'WalkMe (SAP)',
+    ]),
+  );
+  expect(cards[3]).toHaveTextContent('Example');
+  expect(screen.queryByRole('heading', { name: 'Applied Inc.' })).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'חיפוש משרה' }), {
+    target: { value: 'walkme adoption' },
+  });
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: 'WalkMe (SAP)' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'ניקוי חיפוש וסינון' }));
+  fireEvent.click(screen.getByRole('button', { name: 'הוגשו 1' }));
+  expect(screen.getByRole('heading', { name: 'Applied Inc.' })).toBeVisible();
+});
+it('opens a direct card link even when the job is outside the default view', () => {
+  window.history.replaceState(null, '', '#job-opening');
+  try {
+    render(
+      <TrackerScreen
+        state={{
+          ...initialBoardState,
+          phase: 'ready',
+          board: {
+            ...board,
+            statuses: { 'availability:opening': { state: 'closed' } },
+          },
+        }}
+        authenticate={vi.fn()}
+        change={vi.fn()}
+        onCopy={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'הכול 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('heading', { name: 'Example' })).toBeVisible();
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
 });

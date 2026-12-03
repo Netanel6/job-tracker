@@ -199,6 +199,52 @@ main.shell {
   unicode-bidi: isolate;
   text-align: start;
 }
+.opening-views {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.opening-views button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.opening-views span {
+  border-radius: 999px;
+  background: rgb(18 38 55 / 9%);
+  padding: 2px 8px;
+  margin-inline-start: 4px;
+}
+.opening-views button[aria-pressed='true'] span {
+  background: rgb(255 255 255 / 20%);
+}
+.filters.opening-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  padding-block: 12px;
+}
+.opening-results,
+.opening-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.opening-empty {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+@media (max-width: 480px) {
+  .opening-views {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters.opening-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
