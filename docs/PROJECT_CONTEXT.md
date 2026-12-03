@@ -45,3 +45,19 @@ login, authenticated multi-device interaction and the full Playwright browser ma
 not exercised in this session. `playwright test --list` discovers 6 synthetic smoke cases;
 listing is not execution. The existing half-hour availability automation was updated to
 schema 2 and resumed; a future scheduled run has not been claimed as verified.
+
+## Responsive layout verification — 2026-12-03
+
+Reproduced horizontal overflow: a 390px viewport produced a 707px document. The tracker now
+uses shrinkable grid tracks, bounded form controls and wrapping content. The application
+history table reflows into cards below 761px without duplicated controls or lost table
+semantics. Mobile navigation stays visible; inputs/selects use 16px text and 44px touch targets.
+Obsolete legacy-board selectors were removed and shared Button palette variables defined.
+
+Browser validation rendered the actual TrackerScreen with synthetic long company names and
+resume filenames in a temporary, local-only harness. Widths 320, 375, 430, 768, 1024 and 1440
+had document scroll width equal to client width. Open details and a status change were
+verified at 375px. A production bundle of that harness passed 320px and 1440px checks.
+This exercises layout and local UI behavior, not Google login or Firestore writes. The
+harness was removed and is not part of the deployed site. Independent source review found
+no actionable regression; physical iOS/Android devices and VoiceOver were not tested.

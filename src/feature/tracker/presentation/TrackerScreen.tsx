@@ -433,26 +433,38 @@ function BoardContent({
             {applications.length} מתוך {board.applications.length} רשומות
           </p>
           <div className="ledger table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>חברה ומשרה</th>
-                  <th>סטטוס</th>
-                  <th>מקור ותאריך</th>
-                  <th>פרטים</th>
+            <table
+              className="application-table"
+              role="table"
+              aria-label="מעקב הגשות"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    חברה ומשרה
+                  </th>
+                  <th scope="col" role="columnheader">
+                    סטטוס
+                  </th>
+                  <th scope="col" role="columnheader">
+                    מקור ותאריך
+                  </th>
+                  <th scope="col" role="columnheader">
+                    פרטים
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {applications.map((row) => {
                   const status = applicationStatus(row, board.statuses);
                   return (
-                    <tr key={row.id} id={'application-' + row.id}>
-                      <td>
+                    <tr key={row.id} id={'application-' + row.id} role="row">
+                      <td role="cell">
                         <strong dir="auto">{row.company}</strong>
                         <small dir="auto">{row.role}</small>
                         <small>{tracks[row.track]}</small>
                       </td>
-                      <td>
+                      <td role="cell">
                         <StatusControls
                           board={board}
                           recordKey={'history:' + row.id}
@@ -461,7 +473,10 @@ function BoardContent({
                           change={change}
                         />
                       </td>
-                      <td>
+                      <td role="cell">
+                        <span className="mobile-label" aria-hidden="true">
+                          מקור ותאריך
+                        </span>
                         {row.origin}
                         <small>
                           {status.state === 'unsubmitted'
@@ -469,7 +484,7 @@ function BoardContent({
                             : (row.date ?? 'לא תועד')}
                         </small>
                       </td>
-                      <td>
+                      <td role="cell">
                         <details>
                           <summary>פרטי המועמדות</summary>
                           <p>{row.summary}</p>
