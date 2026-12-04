@@ -1,0 +1,71 @@
+name: Deploy Firebase Hosting
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netanel-job-tracker-hosting-live
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1482219175'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Verify and build
+        run: |
+          npm install --global npm@11.13.0
+          npm ci
+          npm run check
+      - name: Package Hosting only
+        run: |
+          mkdir -p hosting-release
+          node -e 'const fs = require("node:fs"); const { hosting } = JSON.parse(fs.readFileSync("firebase.json", "utf8")); if (hosting.public !== "out") throw Error("Unexpected Hosting directory"); fs.writeFileSync("hosting-release/firebase.json", JSON.stringify({ hosting }));'
+          cp -R out hosting-release/out
+          test -s hosting-release/out/index.html
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hosting-release
+          path: hosting-release/
+          if-no-files-found: error
+          retention-days: 1
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1482219175'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: hosting-release
+          path: hosting-release
+      - name: Install Firebase CLI
+        run: npm install --global --ignore-scripts firebase-tools@15.38.1
+      - name: Authenticate without stored keys
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: netanel-job-tracker
+          workload_identity_provider: projects/641759296079/locations/global/workloadIdentityPools/github-hosting/providers/github-main
+          service_account: github-hosting-deploy@netanel-job-tracker.iam.gserviceaccount.com
+      - name: Deploy to Firebase Hosting
+        working-directory: hosting-release
+        run: firebase deploy --only hosting --project netanel-job-tracker --non-interactive
