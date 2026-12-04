@@ -66,3 +66,31 @@ it('accepts an optional date for new openings and rejects malformed timestamps',
     decodeOpening('opening', { ...opening, addedAt: 'invalid' }),
   ).toThrow();
 });
+
+it('keeps scan reporting optional and ignores invalid optional metadata', () => {
+  const legacy = {
+    schemaVersion: 2,
+    ownerEmail: 'x',
+    scannedAt: board.scannedAt,
+  };
+  const expected = { ownerEmail: 'x', scannedAt: board.scannedAt };
+  expect(decodeMetadata(legacy)).toEqual(expected);
+  expect(
+    decodeMetadata({
+      ...legacy,
+      mailScanAt: 'invalid',
+      jobsAdded: 0,
+      mailSyncPending: -1,
+    }),
+  ).toEqual(expected);
+  const scanReport = {
+    mailScanAt: '2026-12-04T20:00:00Z',
+    jobsScanAt: '2026-12-04T19:45:00Z',
+    jobsAdded: 0,
+    mailSyncPending: 2,
+  };
+  expect(decodeMetadata({ ...legacy, ...scanReport })).toEqual({
+    ...expected,
+    ...scanReport,
+  });
+});

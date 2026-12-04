@@ -13,6 +13,16 @@ Project: `netanel-job-tracker`. Root: `boards/career`.
 | `statuses/availability:{openingId}`             | `state: open or closed`                                                                                                                                                    |
 | `statuses/availability:history:{applicationId}` | `state: open or closed`                                                                                                                                                    |
 
+Root metadata may also hold `mailScanAt` and `jobsScanAt` (ISO timestamp strings),
+`jobsAdded` and `mailSyncPending` (non-negative integer counts). Each scanner may report
+its own completed check even when it finds nothing or a full synchronization is pending.
+Job counts refer to verified additions in that scan. Mail pending counts refer to
+outstanding board updates, not messages awaiting a reply from the owner. Report each
+timestamp and its count together; retain the existing `scannedAt` semantics: the newest
+fully synchronized mail scan. Metadata writes must be scoped to the relevant field names
+and retain the existing update-time precondition. A missing or invalid optional value
+does not block board rendering. No client write access is added.
+
 New openings should include their first-added time as `addedAt` (ISO string). Keep it on later updates; for legacy records without a date the UI sorts them after dated openings.
 
 Each vacancy/application/resume is a Firestore object document, not an encoded JSON string.

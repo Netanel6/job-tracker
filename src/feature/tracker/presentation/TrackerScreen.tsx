@@ -4,6 +4,20 @@ import { Button } from '@/core/designsystem/Button';
 import type { Board, Opening, Status, StatusChange } from '../domain/Board';
 import { applicationStatus } from '../domain/Board';
 import type { BoardState } from './BoardModel';
+const scanDate = new Intl.DateTimeFormat('he-IL', {
+  timeZone: 'Asia/Jerusalem',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
+function ScanTime({ value }: { value: string | undefined }) {
+  return value ? (
+    <time dateTime={value}>{scanDate.format(new Date(value))}</time>
+  ) : (
+    <span>טרם דווח</span>
+  );
+}
+
 const openingStates = {
   open: 'טרם הוגשה',
   submitted: 'הוגשה · ממתין לאישור',
@@ -244,16 +258,40 @@ function BoardContent({
             <h1>משרות ומועמדויות</h1>
             <p>מעקב מרוכז אחר הזדמנויות, הגשות ומצב המשרות.</p>
           </div>
-          <div className="datebox">
-            <span>סריקת דואר אחרונה</span>
-            <time dateTime={board.scannedAt}>
-              {new Intl.DateTimeFormat('he-IL', {
-                timeZone: 'Asia/Jerusalem',
-                dateStyle: 'short',
-                timeStyle: 'short',
-              }).format(new Date(board.scannedAt))}
-            </time>
-          </div>
+          <dl className="datebox" aria-label="סריקות וסנכרון">
+            <div>
+              <dt>סריקת מייל אחרונה</dt>
+              <dd>
+                <ScanTime value={board.mailScanAt} />
+              </dd>
+            </div>
+            <div>
+              <dt>סריקת משרות אחרונה</dt>
+              <dd>
+                <ScanTime value={board.jobsScanAt} />
+              </dd>
+              {board.jobsAdded !== undefined && (
+                <dd className="scan-detail">
+                  {board.jobsAdded === 0
+                    ? 'לא נוספו משרות'
+                    : `משרות שנוספו: ${board.jobsAdded}`}
+                </dd>
+              )}
+            </div>
+            <div>
+              <dt>עדכוני מייל בלוח</dt>
+              <dd>
+                <ScanTime value={board.scannedAt} />
+              </dd>
+              {board.mailSyncPending !== undefined && (
+                <dd className="scan-detail">
+                  {board.mailSyncPending === 0
+                    ? 'אין עדכונים ממתינים'
+                    : `עדכונים שטרם נשמרו: ${board.mailSyncPending}`}
+                </dd>
+              )}
+            </div>
+          </dl>
         </section>
         <section id="openings" aria-labelledby="openings-title">
           <h2 id="openings-title">משרות לבחינה</h2>

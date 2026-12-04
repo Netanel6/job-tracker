@@ -115,12 +115,45 @@ export function decodeStatus(key: string, value: unknown): Status {
     ...(d.resume === undefined ? {} : { resume: string(d.resume) }),
   };
 }
+function optionalScanDate(value: unknown) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+    ? value
+    : undefined;
+}
+function optionalCount(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
+}
 export function decodeMetadata(
   value: unknown,
-): Pick<Board, 'ownerEmail' | 'scannedAt'> {
+): Pick<
+  Board,
+  | 'ownerEmail'
+  | 'scannedAt'
+  | 'mailScanAt'
+  | 'jobsScanAt'
+  | 'jobsAdded'
+  | 'mailSyncPending'
+> {
   const d = object(value);
   if (d.schemaVersion !== 2) throw Error('Unsupported schema');
   const scannedAt = string(d.scannedAt);
   if (!Number.isFinite(Date.parse(scannedAt))) throw Error('Invalid scan date');
-  return { ownerEmail: string(d.ownerEmail), scannedAt };
+  const mailScanAt = optionalScanDate(d.mailScanAt);
+  const jobsScanAt = optionalScanDate(d.jobsScanAt);
+  const jobsAdded = optionalCount(d.jobsAdded);
+  const mailSyncPending = optionalCount(d.mailSyncPending);
+  return {
+    ownerEmail: string(d.ownerEmail),
+    scannedAt,
+    ...(mailScanAt === undefined ? {} : { mailScanAt }),
+    ...(jobsScanAt === undefined ? {} : { jobsScanAt }),
+    ...(jobsScanAt === undefined || jobsAdded === undefined
+      ? {}
+      : { jobsAdded }),
+    ...(mailScanAt === undefined || mailSyncPending === undefined
+      ? {}
+      : { mailSyncPending }),
+  };
 }

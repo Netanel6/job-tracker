@@ -195,3 +195,51 @@ it('opens a direct card link even when the job is outside the default view', () 
     window.history.replaceState(null, '', '/');
   }
 });
+
+it('shows scans separately from the last fully synchronized mail check', () => {
+  const displayedBoard = {
+    ...board,
+    mailScanAt: '2026-12-04T20:00:00Z',
+    jobsScanAt: '2026-12-04T19:45:00Z',
+    jobsAdded: 0,
+    mailSyncPending: 2,
+  };
+  const props = {
+    authenticate: vi.fn(),
+    change: vi.fn(),
+    onCopy: vi.fn(),
+    onReload: vi.fn(),
+  };
+  const { rerender } = render(
+    <TrackerScreen
+      {...props}
+      state={{ ...initialBoardState, phase: 'ready', board: displayedBoard }}
+    />,
+  );
+  const panel = document.querySelector('.datebox')!;
+  expect(
+    Array.from(panel.querySelectorAll('time'), (time) => time.dateTime),
+  ).toEqual([
+    displayedBoard.mailScanAt,
+    displayedBoard.jobsScanAt,
+    board.scannedAt,
+  ]);
+  expect(
+    within(panel as HTMLElement).getByText('לא נוספו משרות'),
+  ).toBeVisible();
+  expect(
+    within(panel as HTMLElement).getByText('עדכונים שטרם נשמרו: 2'),
+  ).toBeVisible();
+
+  rerender(
+    <TrackerScreen
+      {...props}
+      state={{ ...initialBoardState, phase: 'ready', board }}
+    />,
+  );
+  expect(screen.getAllByText('טרם דווח')).toHaveLength(2);
+  expect(document.querySelector('.datebox time')).toHaveAttribute(
+    'datetime',
+    board.scannedAt,
+  );
+});

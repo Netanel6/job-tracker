@@ -191,10 +191,27 @@ main.shell {
   padding: 16px 19px;
   border-radius: 14px;
   display: grid;
-  gap: 4px;
+  gap: 10px;
+  margin: 0;
   font-size: 0.9rem;
 }
+.datebox > div + div {
+  border-top: 1px solid #d5ede847;
+  padding-top: 9px;
+}
+.datebox dt {
+  font-weight: 700;
+}
+.datebox dd {
+  margin: 0;
+}
+.datebox .scan-detail {
+  color: #dde9f3;
+  font-size: 0.8rem;
+}
 .datebox time {
+  color: #fff;
+  font-weight: 650;
   direction: ltr;
   unicode-bidi: isolate;
   text-align: start;

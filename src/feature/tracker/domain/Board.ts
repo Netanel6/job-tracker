@@ -45,6 +45,10 @@ export type Resume = Readonly<{ id: string; file: string; libraryId: string }>;
 export type Board = Readonly<{
   ownerEmail: string;
   scannedAt: string;
+  mailScanAt?: string;
+  jobsScanAt?: string;
+  jobsAdded?: number;
+  mailSyncPending?: number;
   openings: readonly Opening[];
   applications: readonly Application[];
   resumes: readonly Resume[];
