@@ -12,15 +12,6 @@ function Connected({ services }: { services: TrackerServices }) {
       <TrackerScreen
         {...controller}
         onReload={() => window.location.reload()}
-        onCopy={(text) => {
-          void navigator.clipboard.writeText(text).then(
-            () => setAnnouncement('הבקשה הועתקה.'),
-            () =>
-              setAnnouncement(
-                'ההעתקה נכשלה. אפשר לסמן ולהעתיק את הטקסט ידנית.',
-              ),
-          );
-        }}
       />
       <p className="sr-only" role="status">
         {announcement}

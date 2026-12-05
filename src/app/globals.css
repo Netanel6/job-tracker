@@ -296,11 +296,6 @@ main.shell {
   display: inline-flex;
   align-items: center;
 }
-.opening-role {
-  font-weight: 700;
-  color: var(--ink);
-  text-align: start;
-}
 .opening-gap {
   background: #fcf5e6;
   border-radius: 7px;
@@ -674,4 +669,96 @@ tr[id] {
   .hero {
     padding: 18px;
   }
+}
+
+/* Compact vacancy cards: role, recommended salary and manual action. */
+.opening-card {
+  gap: 14px;
+  border-radius: 18px;
+  box-shadow: 0 3px 16px #18283d0a;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 80px;
+}
+.opening-date,
+.opening-location,
+.opening-progress {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.opening-date {
+  margin-inline-start: auto;
+}
+.opening-heading {
+  display: grid;
+  gap: 3px;
+}
+.opening-heading h3 {
+  margin: 0;
+  text-align: right;
+  font-size: clamp(1.1rem, 2.3vw, 1.35rem);
+  line-height: 1.3;
+}
+.opening-company {
+  font-weight: 650;
+}
+.opening-heading p {
+  margin: 0;
+  text-align: right;
+}
+.salary-expectation {
+  display: grid;
+  gap: 3px;
+  background: #eef5fa;
+  color: #18374b;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border-inline-start: 3px solid #367b99;
+}
+.salary-eyebrow {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.salary-value {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.salary-qualifier {
+  font-size: 0.8rem;
+}
+.opening-actions {
+  margin: 0;
+  justify-content: space-between;
+}
+.opening-actions .opening-primary {
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 0.93rem;
+  font-weight: 650;
+}
+.opening-actions .opening-primary:hover {
+  text-decoration: underline;
+}
+.opening-details {
+  border-top: 1px solid var(--line);
+}
+.opening-details summary {
+  padding: 10px 0 4px;
+  min-height: 40px;
+}
+.opening-details-body {
+  display: grid;
+  gap: 12px;
+  padding-top: 8px;
+}
+.opening-details-body p,
+.opening-details-body dl {
+  margin: 0;
+}
+.salary-basis {
+  font-size: 0.88rem;
+  color: var(--muted);
 }
