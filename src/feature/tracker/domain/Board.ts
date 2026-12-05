@@ -66,17 +66,26 @@ export function sameStatus(a: Status | null, b: Status | null) {
 export function applicationStatus(
   row: Application,
   statuses: Board['statuses'],
+  openingId = row.id,
 ): Status {
+  const linked = statuses[openingId];
+  const resume = linked?.resume ?? row.resume;
   const own = statuses['history:' + row.id];
   if (own)
     return own.state === 'unsubmitted'
       ? { state: own.state }
-      : { ...(row.resume ? { resume: row.resume } : {}), ...own };
-  const linked = row.id === 'jlife' ? statuses.jlife : undefined;
-  if (linked?.state === 'submitted' || linked?.state === 'confirmed')
-    return {
-      ...linked,
-      state: linked.state === 'submitted' ? 'applied' : 'receipt',
-    };
-  return { state: row.status, ...(row.resume ? { resume: row.resume } : {}) };
+      : { ...(resume !== null ? { resume } : {}), ...own };
+  const linkedState =
+    linked?.state === 'confirmed'
+      ? 'receipt'
+      : linked?.state === 'submitted'
+        ? 'applied'
+        : undefined;
+  const state =
+    row.status === 'interview' ||
+    row.status === 'rejected' ||
+    row.status === 'receipt'
+      ? row.status
+      : (linkedState ?? row.status);
+  return { state, ...(resume !== null ? { resume } : {}) };
 }
