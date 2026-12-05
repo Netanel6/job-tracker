@@ -157,7 +157,10 @@ it('shows the latest scan first, supports search and keeps older statuses access
     ]),
   );
   expect(cards[3]).toHaveTextContent('Example');
-  expect(screen.queryByText('Applied Inc.')).toBeNull();
+  expect(
+    cards.every((card) => !card.textContent?.includes('Applied Inc.')),
+  ).toBe(true);
+  expect(screen.getByRole('row', { name: /Applied Inc\./ })).toBeVisible();
   fireEvent.change(screen.getByRole('searchbox', { name: 'חיפוש משרה' }), {
     target: { value: 'walkme adoption' },
   });
@@ -169,7 +172,9 @@ it('shows the latest scan first, supports search and keeps older statuses access
   ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'ניקוי חיפוש וסינון' }));
   fireEvent.click(screen.getByRole('button', { name: 'הוגשו 1' }));
-  expect(screen.getByText('Applied Inc.')).toBeVisible();
+  expect(
+    within(screen.getByRole('article')).getByText('Applied Inc.'),
+  ).toBeVisible();
 });
 it('opens a direct card link even when the job is outside the default view', () => {
   window.history.replaceState(null, '', '#job-opening');
@@ -244,4 +249,66 @@ it('shows scans separately from the last fully synchronized mail check', () => {
     'datetime',
     board.scannedAt,
   );
+});
+
+it('tracks the manual submission and the following employer receipt on one row', () => {
+  const job = {
+    ...board.openings[0]!,
+    id: 'zota',
+    company: 'Zota',
+    role: 'Help Desk and System Administrator',
+  };
+  const change = vi.fn();
+  const view = (statuses: typeof board.statuses) => (
+    <TrackerScreen
+      state={{
+        ...initialBoardState,
+        phase: 'ready',
+        board: { ...board, openings: [job], applications: [], statuses },
+      }}
+      authenticate={vi.fn()}
+      change={change}
+      onReload={vi.fn()}
+    />
+  );
+  const { rerender } = render(view({}));
+  expect(screen.queryByRole('row', { name: /Zota/ })).toBeNull();
+  const metric = (label: string) =>
+    screen.getByText(label, { exact: true }).closest('.metric');
+  expect(metric('הגשות')).toHaveTextContent('0');
+  const card = screen.getByRole('article');
+  fireEvent.click(within(card).getByText('פרטי המשרה ועדכון סטטוס'));
+  fireEvent.change(within(card).getByLabelText('סטטוס הגשה'), {
+    target: { value: 'submitted' },
+  });
+  expect(change).toHaveBeenCalledWith({
+    key: 'zota',
+    before: null,
+    after: { state: 'submitted' },
+  });
+  rerender(view({ zota: { state: 'submitted' } }));
+  const submitted = screen.getByRole('row', { name: /Zota/ });
+  expect(within(submitted).getByLabelText('סטטוס הגשה')).toHaveValue(
+    'submitted',
+  );
+  expect(metric('הגשות')).toHaveTextContent('1');
+  expect(metric('אישורי קבלה')).toHaveTextContent('0');
+  rerender(view({ zota: { state: 'confirmed' } }));
+  expect(screen.getAllByRole('row', { name: /Zota/ })).toHaveLength(1);
+  expect(
+    within(screen.getByRole('row', { name: /Zota/ })).getByLabelText(
+      'סטטוס הגשה',
+    ),
+  ).toHaveValue('confirmed');
+  expect(metric('הגשות')).toHaveTextContent('1');
+  expect(metric('אישורי קבלה')).toHaveTextContent('1');
+  fireEvent.change(screen.getByLabelText('סינון הגשות במעקב'), {
+    target: { value: 'receipt' },
+  });
+  expect(screen.getByRole('row', { name: /Zota/ })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('סינון הגשות במעקב'), {
+    target: { value: 'rejected' },
+  });
+  expect(screen.queryByRole('row', { name: /Zota/ })).toBeNull();
+  expect(metric('אישורי קבלה')).toHaveTextContent('1');
 });

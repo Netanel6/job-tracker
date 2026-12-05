@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/core/designsystem/Button';
-import type { Board, Opening, Status, StatusChange } from '../domain/Board';
-import { applicationStatus } from '../domain/Board';
+import type { Board, Status, StatusChange } from '../domain/Board';
+import { applicationLedger, ledgerState } from '../domain/ApplicationLedger';
 import type { BoardState } from './BoardModel';
 import { SalaryExpectation, SalaryBasis } from './SalaryExpectation';
 const scanDate = new Intl.DateTimeFormat('he-IL', {
@@ -91,12 +91,14 @@ function Select({
 function StatusControls({
   board,
   recordKey,
+  availabilityKey,
   value,
   disabled,
   change,
 }: {
   board: Board;
   recordKey: string;
+  availabilityKey: string;
   value: Status;
   disabled: boolean;
   change: (change: StatusChange) => void;
@@ -105,7 +107,6 @@ function StatusControls({
     change({ key, before: board.statuses[key] ?? null, after });
   }
   const history = recordKey.startsWith('history:');
-  const availableKey = 'availability:' + recordKey;
   return (
     <div className="status-controls">
       <Select
@@ -129,11 +130,11 @@ function StatusControls({
       />
       <Select
         label="מצב המשרה"
-        value={board.statuses[availableKey]?.state ?? 'open'}
+        value={board.statuses[availabilityKey]?.state ?? 'open'}
         options={availabilityStates}
         disabled={disabled}
         onChange={(state) =>
-          save(availableKey, { state: state as 'open' | 'closed' })
+          save(availabilityKey, { state: state as 'open' | 'closed' })
         }
       />
       {!['open', 'unsubmitted', 'decision'].includes(value.state) && (
@@ -158,13 +159,6 @@ function StatusControls({
       )}
     </div>
   );
-}
-function openingGroup(
-  job: Opening,
-  statuses: Board['statuses'],
-): Exclude<OpeningView, 'all'> {
-  if (statuses['availability:' + job.id]?.state === 'closed') return 'closed';
-  return (statuses[job.id]?.state ?? 'open') === 'open' ? 'ready' : 'applied';
 }
 function linkedOpeningId() {
   const hash = typeof window === 'undefined' ? '' : window.location.hash;
@@ -193,14 +187,22 @@ function BoardContent({
   const [historyAvailability, setHistoryAvailability] = useState('');
   const [source, setSource] = useState('');
   const disabled = busy || !board.connected;
+  const { entries, byOpening } = applicationLedger(board);
+  function openingGroup(id: string): Exclude<OpeningView, 'all'> {
+    const entry = byOpening.get(id)!;
+    if (board.statuses[entry.availabilityKey]?.state === 'closed')
+      return 'closed';
+    return ['open', 'unsubmitted', 'decision'].includes(entry.status.state)
+      ? 'ready'
+      : 'applied';
+  }
   const openingCounts = {
     ready: 0,
     applied: 0,
     closed: 0,
     all: board.openings.length,
   };
-  for (const job of board.openings)
-    openingCounts[openingGroup(job, board.statuses)]++;
+  for (const job of board.openings) openingCounts[openingGroup(job.id)]++;
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const openings = board.openings
     .filter((job) => {
@@ -208,8 +210,7 @@ function BoardContent({
         .join(' ')
         .toLowerCase();
       return (
-        (openingView === 'all' ||
-          openingGroup(job, board.statuses) === openingView) &&
+        (openingView === 'all' || openingGroup(job.id) === openingView) &&
         (!track || job.track === track) &&
         terms.every((term) => searchable.includes(term))
       );
@@ -225,16 +226,15 @@ function BoardContent({
     setQuery('');
     setTrack('');
   }
-  const applications = board.applications.filter(
-    (row) =>
+  const applications = entries.filter(
+    ({ row, status, availabilityKey }) =>
       (row.company + ' ' + row.role)
         .toLowerCase()
         .includes(historyQuery.trim().toLowerCase()) &&
-      (!historyFilter ||
-        applicationStatus(row, board.statuses).state === historyFilter) &&
+      (!historyFilter || ledgerState(status) === historyFilter) &&
       (!source || row.origin === source) &&
       (!historyAvailability ||
-        (board.statuses['availability:history:' + row.id]?.state ?? 'open') ===
+        (board.statuses[availabilityKey]?.state ?? 'open') ===
           historyAvailability),
   );
   return (
@@ -336,9 +336,10 @@ function BoardContent({
           </div>
           <div className="grid">
             {openings.map((job) => {
-              const status = board.statuses[job.id] ?? { state: 'open' };
-              const closed =
-                board.statuses['availability:' + job.id]?.state === 'closed';
+              const { status, recordKey, availabilityKey } = byOpening.get(
+                job.id,
+              )!;
+              const closed = openingGroup(job.id) === 'closed';
               const cv = board.resumes.find((cv) => cv.id === job.cv);
               return (
                 <article
@@ -385,7 +386,10 @@ function BoardContent({
                     <span className="opening-progress">
                       {openingStates[
                         status.state as keyof typeof openingStates
-                      ] ?? openingStates.open}
+                      ] ??
+                        historyStates[
+                          status.state as keyof typeof historyStates
+                        ]}
                     </span>
                   </div>
                   {job.checkDuplicate && !closed && (
@@ -435,7 +439,8 @@ function BoardContent({
                       </dl>
                       <StatusControls
                         board={board}
-                        recordKey={job.id}
+                        recordKey={recordKey}
+                        availabilityKey={availabilityKey}
                         value={status}
                         disabled={disabled}
                         change={change}
@@ -469,32 +474,29 @@ function BoardContent({
             {[
               [
                 'הגשות',
-                board.applications.filter(
-                  (r) =>
+                entries.filter(
+                  ({ status }) =>
                     !['decision', 'unsubmitted', 'open'].includes(
-                      applicationStatus(r, board.statuses).state,
+                      ledgerState(status),
                     ),
                 ).length,
               ],
               [
                 'אישורי קבלה',
-                board.applications.filter(
-                  (r) =>
-                    applicationStatus(r, board.statuses).state === 'receipt',
+                entries.filter(
+                  ({ status }) => ledgerState(status) === 'receipt',
                 ).length,
               ],
               [
                 'ראיונות',
-                board.applications.filter(
-                  (r) =>
-                    applicationStatus(r, board.statuses).state === 'interview',
+                entries.filter(
+                  ({ status }) => ledgerState(status) === 'interview',
                 ).length,
               ],
               [
                 'דחיות',
-                board.applications.filter(
-                  (r) =>
-                    applicationStatus(r, board.statuses).state === 'rejected',
+                entries.filter(
+                  ({ status }) => ledgerState(status) === 'rejected',
                 ).length,
               ],
             ].map(([label, count]) => (
@@ -524,7 +526,7 @@ function BoardContent({
               options={{
                 '': 'כל המקורות',
                 ...Object.fromEntries(
-                  board.applications.map((row) => [row.origin, row.origin]),
+                  entries.map(({ row }) => [row.origin, row.origin]),
                 ),
               }}
               onChange={setSource}
@@ -537,7 +539,7 @@ function BoardContent({
             />
           </div>
           <p>
-            {applications.length} מתוך {board.applications.length} רשומות
+            {applications.length} מתוך {entries.length} רשומות
           </p>
           <div className="ledger table-scroll">
             <table
@@ -562,55 +564,57 @@ function BoardContent({
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {applications.map((row) => {
-                  const status = applicationStatus(row, board.statuses);
-                  return (
-                    <tr key={row.id} id={'application-' + row.id} role="row">
-                      <td role="cell">
-                        <strong dir="auto">{row.company}</strong>
-                        <small dir="auto">{row.role}</small>
-                        <small>{tracks[row.track]}</small>
-                      </td>
-                      <td role="cell">
-                        <StatusControls
-                          board={board}
-                          recordKey={'history:' + row.id}
-                          value={status}
-                          disabled={disabled}
-                          change={change}
-                        />
-                      </td>
-                      <td role="cell">
-                        <span className="mobile-label" aria-hidden="true">
-                          מקור ותאריך
-                        </span>
-                        {row.origin}
-                        <small>
-                          {status.state === 'unsubmitted'
-                            ? 'טרם הוגשה'
-                            : (row.date ?? 'לא תועד')}
-                        </small>
-                      </td>
-                      <td role="cell">
-                        <details>
-                          <summary>פרטי המועמדות</summary>
-                          <p>{row.summary}</p>
-                          {row.salary && <p>שכר שתועד: {row.salary}</p>}
-                          <SalaryExpectation role={row.role} />
-                          <SalaryBasis role={row.role} />
-                          {row.links.map(([label, url]) => (
-                            <p key={url}>
-                              <Link href={url}>{label}</Link>
-                            </p>
-                          ))}
-                          {status.state === 'decision' && (
-                            <p>טרם הוחלט אם להגיש ידנית.</p>
-                          )}
-                        </details>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {applications.map(
+                  ({ row, status, recordKey, availabilityKey }) => {
+                    return (
+                      <tr key={row.id} id={'application-' + row.id} role="row">
+                        <td role="cell">
+                          <strong dir="auto">{row.company}</strong>
+                          <small dir="auto">{row.role}</small>
+                          <small>{tracks[row.track]}</small>
+                        </td>
+                        <td role="cell">
+                          <StatusControls
+                            board={board}
+                            recordKey={recordKey}
+                            availabilityKey={availabilityKey}
+                            value={status}
+                            disabled={disabled}
+                            change={change}
+                          />
+                        </td>
+                        <td role="cell">
+                          <span className="mobile-label" aria-hidden="true">
+                            מקור ותאריך
+                          </span>
+                          {row.origin}
+                          <small>
+                            {status.state === 'unsubmitted'
+                              ? 'טרם הוגשה'
+                              : (row.date ?? 'לא תועד')}
+                          </small>
+                        </td>
+                        <td role="cell">
+                          <details>
+                            <summary>פרטי המועמדות</summary>
+                            {row.summary && <p>{row.summary}</p>}
+                            {row.salary && <p>שכר שתועד: {row.salary}</p>}
+                            <SalaryExpectation role={row.role} />
+                            <SalaryBasis role={row.role} />
+                            {row.links.map(([label, url]) => (
+                              <p key={url}>
+                                <Link href={url}>{label}</Link>
+                              </p>
+                            ))}
+                            {status.state === 'decision' && (
+                              <p>טרם הוחלט אם להגיש ידנית.</p>
+                            )}
+                          </details>
+                        </td>
+                      </tr>
+                    );
+                  },
+                )}
               </tbody>
             </table>
           </div>
