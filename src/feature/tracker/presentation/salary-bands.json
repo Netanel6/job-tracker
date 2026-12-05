@@ -1,0 +1,137 @@
+{
+  "asOf": "2026-12-05",
+  "sources": {
+    "nisha": {
+      "name": "נישה",
+      "url": "https://www.nisha.co.il/salary-tables/"
+    },
+    "gotfriends": {
+      "name": "GotFriends",
+      "url": "https://www.gotfriends.co.il/בלוגים/high-tech-salary-tables/"
+    },
+    "dialog": {
+      "name": "דיאלוג",
+      "url": "https://www.dialog.co.il/salary-potential/salary-tables/"
+    },
+    "manpower": {
+      "name": "Manpower",
+      "url": "https://www.manpower.co.il/salary-tables"
+    }
+  },
+  "bands": [
+    {
+      "match": "מתאם.*מחשוב|מחשוב.*מוסדות",
+      "range": [10000, 14000],
+      "basis": "תמיכה ותיאום מחשוב במוסד ציבורי; אם חל דירוג שכר, הוא קובע בפועל.",
+      "sources": ["manpower", "dialog"]
+    },
+    {
+      "match": "ai solutions.*automation",
+      "range": [18000, 24000],
+      "basis": "הטמעה ואוטומציית AI בארגון, לא תפקיד מחקר או פיתוח מודלים; משוקלל ניסיון רלוונטי באינטגרציות.",
+      "sources": ["nisha", "manpower"]
+    },
+    {
+      "match": "senior.*(android|mobile)|(android|mobile).*senior",
+      "range": [29000, 35000],
+      "basis": "פיתוח Android או מובייל בכיר, בהתחשב בניסיון Android הישיר.",
+      "sources": ["nisha", "gotfriends"]
+    },
+    {
+      "match": "android|אנדרואיד|mobile engineer|kotlin",
+      "range": [26000, 32000],
+      "basis": "פיתוח Android ומובייל, בהתחשב בניסיון Android הישיר.",
+      "sources": ["nisha", "gotfriends"]
+    },
+    {
+      "match": "forward deployed engineer|\\bfde\\b|software engineer.*customer solutions",
+      "range": [23000, 29000],
+      "basis": "תפקידי תוכנה ואינטגרציה מול לקוחות; מעבר מפיתוח מוצר למסלול הטמעה.",
+      "sources": ["nisha", "gotfriends"]
+    },
+    {
+      "match": "forward deployed specialist|digital adoption|partner delivery|delivery solution",
+      "range": [18000, 24000],
+      "basis": "הטמעה טכנית, חיבורי API ועבודה מול לקוחות.",
+      "sources": ["nisha", "manpower"]
+    },
+    {
+      "match": "junior.*(integration|implementation)|מטמיע.*תמיכה",
+      "range": [12000, 16000],
+      "basis": "הטמעת מערכות ואינטגרציה בתפקיד כניסה או מעבר מקצועי.",
+      "sources": ["nisha", "manpower"]
+    },
+    {
+      "match": "integration|implementation|אינטגרציה|מיישם|מטמיע|הטמעה",
+      "range": [16000, 22000],
+      "basis": "אינטגרציה והטמעה; תמחור לפי ניסיון רלוונטי ולא לפי ותק פיתוח מובייל בלבד.",
+      "sources": ["nisha", "manpower"]
+    },
+    {
+      "match": "tier\\s*3",
+      "range": [19000, 24000],
+      "basis": "תמיכת Tier 3 עם חקירת תקלות מורכבת.",
+      "sources": ["nisha", "dialog"]
+    },
+    {
+      "match": "application support|תמיכה אפליקטיבית|תומך אפליקטיבי|תומכת אפליקטיבית",
+      "range": [13000, 17000],
+      "basis": "תמיכה אפליקטיבית; חקירת תקלות, מערכות ארגוניות ועבודה מול פיתוח.",
+      "sources": ["nisha", "manpower"]
+    },
+    {
+      "match": "junior product support|help\\s?desk(?!.*admin)|מוקד תמיכה",
+      "range": [10000, 13000],
+      "basis": "תמיכת Tier 1 או תפקיד תמיכה ראשון, לא תמיכת מוצר בכירה.",
+      "sources": ["manpower", "dialog"]
+    },
+    {
+      "match": "technical support engineer|product support engineer",
+      "range": [15000, 20000],
+      "basis": "תמיכת מוצר טכנית עם ניסיון פיתוח רלוונטי, בלי להניח ותק זהה בתמיכה.",
+      "sources": ["nisha", "dialog"]
+    },
+    {
+      "match": "technical support|תמיכה טכנית|support specialist|it specialist|system administrator|סיסטם",
+      "range": [12000, 16000],
+      "basis": "תמיכה טכנית ו־IT פנים־ארגוני, לפי אחריות על משתמשים ותשתיות.",
+      "sources": ["manpower", "dialog"]
+    },
+    {
+      "match": "qa.*automation|automation.*qa|אוטומציה.*בדיק",
+      "range": [16000, 21000],
+      "basis": "אוטומציית בדיקות עם רקע פיתוח; לא מניח ותק מלא כמהנדס QA ייעודי.",
+      "sources": ["nisha", "dialog"]
+    },
+    {
+      "match": "\\bqa\\b|בודק|בודקת|בדיקות תוכנה",
+      "range": [13000, 17000],
+      "basis": "בדיקות תוכנה עם ניסיון פיתוח רלוונטי, ללא הנחת ותק QA ייעודי.",
+      "sources": ["nisha", "dialog"]
+    },
+    {
+      "match": "\\bnoc\\b|הפעלת מערכות|מפעיל מחשב|operations monitoring",
+      "range": [11000, 15000],
+      "basis": "ניטור ותפעול מערכות. הטווח אינו כולל תוספות משמרת.",
+      "sources": ["manpower", "dialog"]
+    },
+    {
+      "match": "בק אופיס|back\\s?office|בקרה ורכש",
+      "range": [11000, 14000],
+      "basis": "בק אופיס, בקרה או ריכוז תפעולי.",
+      "sources": ["manpower"]
+    },
+    {
+      "match": "full.?stack|frontend|front.end|backend|back.end",
+      "range": [24000, 30000],
+      "basis": "פיתוח תוכנה; הטווח משקלל מעבר ממובייל ולא מניח ותק זהה בטכנולוגיות התפקיד.",
+      "sources": ["nisha", "gotfriends"]
+    },
+    {
+      "match": "מפתח.*\\bai\\b|\\bai\\b.*engineer|agentic",
+      "range": [21000, 27000],
+      "basis": "פיתוח AI יישומי; לפי ניסיון תוכנה ואינטגרציות, לא לפי ותק במחקר או ML.",
+      "sources": ["nisha", "gotfriends"]
+    }
+  ]
+}

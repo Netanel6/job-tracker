@@ -4,6 +4,7 @@ import { Button } from '@/core/designsystem/Button';
 import type { Board, Opening, Status, StatusChange } from '../domain/Board';
 import { applicationStatus } from '../domain/Board';
 import type { BoardState } from './BoardModel';
+import { SalaryExpectation, SalaryBasis } from './SalaryExpectation';
 const scanDate = new Intl.DateTimeFormat('he-IL', {
   timeZone: 'Asia/Jerusalem',
   dateStyle: 'short',
@@ -173,12 +174,10 @@ function BoardContent({
   board,
   busy,
   change,
-  onCopy,
 }: {
   board: Board;
   busy: boolean;
   change: (change: StatusChange) => void;
-  onCopy: (text: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [track, setTrack] = useState('');
@@ -341,16 +340,6 @@ function BoardContent({
               const closed =
                 board.statuses['availability:' + job.id]?.state === 'closed';
               const cv = board.resumes.find((cv) => cv.id === job.cv);
-              const request =
-                'כן, אני מאשר להגיש בשמי למשרה ' +
-                job.role +
-                ' ב־' +
-                job.company +
-                ' בלבד, דרך ' +
-                job.url +
-                '. לפני שליחה, בדוק שהמשרה פתוחה ושלא כבר הגשתי אליה. השתמש בפרטי הקשר האישיים בלבד ובקובץ ' +
-                (cv?.file ?? 'קורות החיים המתאימים') +
-                ' רק אם הפרטים בו עדכניים. דווח איזה קובץ נשלח ואם התקבל אישור.';
               return (
                 <article
                   className="opening-card"
@@ -358,102 +347,106 @@ function BoardContent({
                   id={'job-' + job.id}
                 >
                   <div className="opening-labels">
-                    <span className="badge">{tracks[job.track]}</span>
-                    {job.addedAt && (
-                      <time className="badge" dateTime={job.addedAt}>
-                        נוספה ב־{openingDate.format(new Date(job.addedAt))}
-                      </time>
-                    )}
                     <span
                       className={'badge ' + (closed ? 'rejected' : 'receipt')}
                     >
-                      {closed ? 'נסגרה/בוטלה' : 'פתוחה'}
+                      {closed
+                        ? availabilityStates.closed
+                        : availabilityStates.open}
+                    </span>
+                    <span className="badge">{tracks[job.track]}</span>
+                    {job.addedAt && (
+                      <time className="opening-date" dateTime={job.addedAt}>
+                        נוספה ב־{openingDate.format(new Date(job.addedAt))}
+                      </time>
+                    )}
+                  </div>
+                  <div className="opening-heading">
+                    <h3 dir="auto">{job.role}</h3>
+                    <p className="opening-company" dir="auto">
+                      {job.company}
+                    </p>
+                    {job.location && (
+                      <p className="opening-location" dir="auto">
+                        {job.location}
+                      </p>
+                    )}
+                  </div>
+                  <SalaryExpectation role={job.role} />
+                  <div className="opening-actions">
+                    <a
+                      className="opening-primary"
+                      href={job.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {closed ? 'צפייה במודעה שנסגרה' : 'פתיחת המשרה'}
+                    </a>
+                    <span className="opening-progress">
+                      {openingStates[
+                        status.state as keyof typeof openingStates
+                      ] ?? openingStates.open}
                     </span>
                   </div>
-                  <h3 dir="auto">{job.company}</h3>
-                  <p className="opening-role" dir="auto">
-                    {job.role}
-                  </p>
-                  <p>{job.location} · שכר לא ידוע</p>
-                  <p>{job.fit}</p>
-                  <p className="opening-gap">{job.gap}</p>
-                  <div className="opening-actions">
-                    <Link href={job.url}>
-                      {closed
-                        ? 'צפייה במודעה שנסגרה'
-                        : job.checkDuplicate
-                          ? 'פתיחת מודעה · בדוק כפילות'
-                          : 'פתיחת טופס הגשה'}
-                    </Link>
-                    <a
-                      href={'#job-' + job.id}
-                      aria-label={'קישור למשרה ' + job.company}
-                    >
-                      קישור למשרה
-                    </a>
-                  </div>
-                  <StatusControls
-                    board={board}
-                    recordKey={job.id}
-                    value={status}
-                    disabled={disabled}
-                    change={change}
-                  />
-                  <details>
-                    <summary>פרטים והגשה בעזרת הצ׳אט</summary>
-                    <dl>
-                      <dt>מקור</dt>
-                      <dd>
-                        <Link href={job.url}>{job.source}</Link>
-                      </dd>
-                      <dt>קורות חיים מוצעים</dt>
-                      <dd>
+                  {job.checkDuplicate && !closed && (
+                    <p className="opening-location">
+                      כדאי לבדוק שלא הוגשה כבר מועמדות.
+                    </p>
+                  )}
+                  <details className="opening-details">
+                    <summary>פרטי המשרה ועדכון סטטוס</summary>
+                    <div className="opening-details-body">
+                      {job.fit && (
+                        <p>
+                          <strong>התאמה:</strong> {job.fit}
+                        </p>
+                      )}
+                      {job.gap && (
+                        <p className="opening-gap">
+                          <strong>מה לבדוק:</strong> {job.gap}
+                        </p>
+                      )}
+                      <SalaryBasis role={job.role} />
+                      <dl>
+                        <dt>מקור</dt>
+                        <dd>
+                          <Link href={job.url}>{job.source}</Link>
+                        </dd>
                         {cv && (
-                          <Link href={resumeUrl(cv.libraryId)}>{cv.file}</Link>
-                        )}
-                      </dd>
-                      {job.portfolio &&
-                        board.resumes
-                          .filter((cv) => cv.id === 'portfolio')
-                          .map((cv) => (
-                            <dd key={cv.id}>
+                          <>
+                            <dt>קורות חיים מוצעים</dt>
+                            <dd>
                               <Link href={resumeUrl(cv.libraryId)}>
                                 {cv.file}
                               </Link>
                             </dd>
-                          ))}
-                    </dl>
-                    <p>
-                      שליחת מועמדות דורשת אישור מפורש לכל משרה. בדוק שהפרטים
-                      בקורות החיים עדכניים.
-                    </p>
-                    <Link
-                      href={
-                        'https://mail.google.com/mail/u/?authuser=' +
-                        encodeURIComponent(board.ownerEmail) +
-                        '#search/' +
-                        encodeURIComponent(
-                          'in:anywhere "' +
-                            job.company.replaceAll('"', '') +
-                            '"',
-                        )
-                      }
-                    >
-                      חיפוש אישור ב־Gmail
-                    </Link>
-                    <textarea
-                      aria-label={'בקשת הגשה עבור ' + job.company}
-                      value={request}
-                      readOnly
-                    />
-                    <Button disabled={closed} onClick={() => onCopy(request)}>
-                      העתקת בקשת הגשה
-                    </Button>
-                    {closed && (
-                      <p>
-                        המשרה סגורה; אפשר לצפות בפרטים אך לא להעתיק בקשת הגשה.
-                      </p>
-                    )}
+                          </>
+                        )}
+                        {job.portfolio &&
+                          board.resumes
+                            .filter((cv) => cv.id === 'portfolio')
+                            .map((cv) => (
+                              <dd key={cv.id}>
+                                <Link href={resumeUrl(cv.libraryId)}>
+                                  {cv.file}
+                                </Link>
+                              </dd>
+                            ))}
+                      </dl>
+                      <StatusControls
+                        board={board}
+                        recordKey={job.id}
+                        value={status}
+                        disabled={disabled}
+                        change={change}
+                      />
+                      <a
+                        href={'#job-' + job.id}
+                        aria-label={'קישור למשרה ' + job.company}
+                      >
+                        קישור לכרטיס
+                      </a>
+                    </div>
                   </details>
                 </article>
               );
@@ -602,14 +595,16 @@ function BoardContent({
                         <details>
                           <summary>פרטי המועמדות</summary>
                           <p>{row.summary}</p>
-                          <p>שכר: {row.salary || 'לא ידוע'}</p>
+                          {row.salary && <p>שכר שתועד: {row.salary}</p>}
+                          <SalaryExpectation role={row.role} />
+                          <SalaryBasis role={row.role} />
                           {row.links.map(([label, url]) => (
                             <p key={url}>
                               <Link href={url}>{label}</Link>
                             </p>
                           ))}
                           {status.state === 'decision' && (
-                            <p>נדרש אישור מפורש להגשה למשרה זו.</p>
+                            <p>טרם הוחלט אם להגיש ידנית.</p>
                           )}
                         </details>
                       </td>
@@ -639,13 +634,11 @@ export function TrackerScreen({
   state,
   authenticate,
   change,
-  onCopy,
   onReload,
 }: {
   state: BoardState;
   authenticate: (signingIn: boolean) => void;
   change: (change: StatusChange, undo?: boolean) => void;
-  onCopy: (text: string) => void;
   onReload: () => void;
 }) {
   if (state.phase === 'signedOut' || state.phase === 'connecting')
@@ -687,12 +680,7 @@ export function TrackerScreen({
         </p>
       )}
       {state.board && (
-        <BoardContent
-          board={state.board}
-          busy={state.busy}
-          change={change}
-          onCopy={onCopy}
-        />
+        <BoardContent board={state.board} busy={state.busy} change={change} />
       )}
       {state.undo && (
         <div className="status-notice">

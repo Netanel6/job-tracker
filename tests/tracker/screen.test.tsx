@@ -23,7 +23,6 @@ describe('structured board', () => {
         }}
         authenticate={vi.fn()}
         change={change}
-        onCopy={vi.fn()}
         onReload={vi.fn()}
       />,
     );
@@ -38,7 +37,7 @@ describe('structured board', () => {
       after: { state: 'closed' },
     });
   });
-  it('filters closed jobs and blocks copying application requests', () => {
+  it('filters closed jobs and only offers a manual link', () => {
     render(
       <TrackerScreen
         state={{
@@ -54,15 +53,18 @@ describe('structured board', () => {
         }}
         authenticate={vi.fn()}
         change={vi.fn()}
-        onCopy={vi.fn()}
         onReload={vi.fn()}
       />,
     );
     expect(screen.queryByRole('article')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'סגורות 1' }));
     expect(
-      screen.getByRole('button', { name: 'העתקת בקשת הגשה', hidden: true }),
-    ).toBeDisabled();
+      screen.queryByRole('button', { name: 'העתקת בקשת הגשה', hidden: true }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'צפייה במודעה שנסגרה' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: /בקשת הגשה/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'להגשה 0' }));
     expect(screen.queryByRole('article')).toBeNull();
   });
@@ -82,7 +84,6 @@ it('preserves explicitly unknown resume on a later progress change', () => {
       }}
       authenticate={vi.fn()}
       change={change}
-      onCopy={vi.fn()}
       onReload={vi.fn()}
     />,
   );
@@ -136,7 +137,6 @@ it('shows the latest scan first, supports search and keeps older statuses access
       }}
       authenticate={vi.fn()}
       change={vi.fn()}
-      onCopy={vi.fn()}
       onReload={vi.fn()}
     />,
   );
@@ -151,21 +151,25 @@ it('shows the latest scan first, supports search and keeps older statuses access
       .map((card) => within(card).getByRole('heading').textContent),
   ).toEqual(
     expect.arrayContaining([
-      'Consist / אלעד מערכות',
-      'Unframe',
-      'WalkMe (SAP)',
+      'תמיכה טכנית',
+      'Full Stack Software Engineer',
+      'Digital Adoption Solutions Engineer',
     ]),
   );
   expect(cards[3]).toHaveTextContent('Example');
-  expect(screen.queryByRole('heading', { name: 'Applied Inc.' })).toBeNull();
+  expect(screen.queryByText('Applied Inc.')).toBeNull();
   fireEvent.change(screen.getByRole('searchbox', { name: 'חיפוש משרה' }), {
     target: { value: 'walkme adoption' },
   });
   expect(screen.getAllByRole('article')).toHaveLength(1);
-  expect(screen.getByRole('heading', { name: 'WalkMe (SAP)' })).toBeVisible();
+  expect(
+    screen.getByRole('heading', {
+      name: 'Digital Adoption Solutions Engineer',
+    }),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'ניקוי חיפוש וסינון' }));
   fireEvent.click(screen.getByRole('button', { name: 'הוגשו 1' }));
-  expect(screen.getByRole('heading', { name: 'Applied Inc.' })).toBeVisible();
+  expect(screen.getByText('Applied Inc.')).toBeVisible();
 });
 it('opens a direct card link even when the job is outside the default view', () => {
   window.history.replaceState(null, '', '#job-opening');
@@ -182,7 +186,6 @@ it('opens a direct card link even when the job is outside the default view', () 
         }}
         authenticate={vi.fn()}
         change={vi.fn()}
-        onCopy={vi.fn()}
         onReload={vi.fn()}
       />,
     );
@@ -190,7 +193,7 @@ it('opens a direct card link even when the job is outside the default view', () 
       'aria-pressed',
       'true',
     );
-    expect(screen.getByRole('heading', { name: 'Example' })).toBeVisible();
+    expect(screen.getByText('Example', { exact: true })).toBeVisible();
   } finally {
     window.history.replaceState(null, '', '/');
   }
@@ -207,7 +210,6 @@ it('shows scans separately from the last fully synchronized mail check', () => {
   const props = {
     authenticate: vi.fn(),
     change: vi.fn(),
-    onCopy: vi.fn(),
     onReload: vi.fn(),
   };
   const { rerender } = render(
