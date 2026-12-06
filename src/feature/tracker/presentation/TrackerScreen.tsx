@@ -241,7 +241,12 @@ function BoardContent({
     <>
       <header className="top">
         <div className="shell bar">
-          <strong>לוח חיפוש עבודה</strong>
+          <strong className="board-brand">
+            <span className="brand-mark" aria-hidden="true">
+              ל
+            </span>
+            <span>לוח חיפוש עבודה</span>
+          </strong>
           <nav aria-label="ניווט בלוח">
             <a href="#openings">משרות</a>
             <a href="#applications">מעקב הגשות</a>
@@ -253,47 +258,15 @@ function BoardContent({
       <main className="shell">
         <section className="hero">
           <div>
-            <p className="eyebrow">הצעד הבא בקריירה</p>
-            <h1>משרות ומועמדויות</h1>
+            <p className="eyebrow">לוח משרות · מרחב פרטי</p>
+            <h1>המשרות שלי</h1>
             <p>מעקב מרוכז אחר הזדמנויות, הגשות ומצב המשרות.</p>
           </div>
-          <dl className="datebox" aria-label="סריקות וסנכרון">
-            <div>
-              <dt>סריקת מייל אחרונה</dt>
-              <dd>
-                <ScanTime value={board.mailScanAt} />
-              </dd>
-            </div>
-            <div>
-              <dt>סריקת משרות אחרונה</dt>
-              <dd>
-                <ScanTime value={board.jobsScanAt} />
-              </dd>
-              {board.jobsAdded !== undefined && (
-                <dd className="scan-detail">
-                  {board.jobsAdded === 0
-                    ? 'לא נוספו משרות'
-                    : `משרות שנוספו: ${board.jobsAdded}`}
-                </dd>
-              )}
-            </div>
-            <div>
-              <dt>עדכוני מייל בלוח</dt>
-              <dd>
-                <ScanTime value={board.scannedAt} />
-              </dd>
-              {board.mailSyncPending !== undefined && (
-                <dd className="scan-detail">
-                  {board.mailSyncPending === 0
-                    ? 'אין עדכונים ממתינים'
-                    : `עדכונים שטרם נשמרו: ${board.mailSyncPending}`}
-                </dd>
-              )}
-            </div>
-          </dl>
         </section>
         <section id="openings" aria-labelledby="openings-title">
-          <h2 id="openings-title">משרות לבחינה</h2>
+          <h2 id="openings-title" className="sr-only">
+            משרות לבחינה
+          </h2>
           <div className="opening-views" role="group" aria-label="תצוגת משרות">
             {openingViews.map(([key, label]) => (
               <button
@@ -335,6 +308,16 @@ function BoardContent({
             )}
           </div>
           <div className="grid">
+            {openings.length > 0 && (
+              <div className="opening-column-labels" aria-hidden="true">
+                <span>תפקיד וחברה</span>
+                <span>מיקום</span>
+                <span>מסלול</span>
+                <span>זמינות</span>
+                <span>שלב</span>
+                <span>הערכת שכר</span>
+              </div>
+            )}
             {openings.map((job) => {
               const { status, recordKey, availabilityKey } = byOpening.get(
                 job.id,
@@ -347,33 +330,60 @@ function BoardContent({
                   key={job.id}
                   id={'job-' + job.id}
                 >
-                  <div className="opening-labels">
-                    <span
-                      className={'badge ' + (closed ? 'rejected' : 'receipt')}
-                    >
-                      {closed
-                        ? availabilityStates.closed
-                        : availabilityStates.open}
-                    </span>
-                    <span className="badge">{tracks[job.track]}</span>
-                    {job.addedAt && (
-                      <time className="opening-date" dateTime={job.addedAt}>
-                        נוספה ב־{openingDate.format(new Date(job.addedAt))}
-                      </time>
-                    )}
+                  <div className="opening-row">
+                    <div className="opening-heading">
+                      <span className="company-mark" aria-hidden="true">
+                        {job.company.trim().slice(0, 2)}
+                      </span>
+                      <div>
+                        <h3 dir="auto">{job.role}</h3>
+                        <p className="opening-company" dir="auto">
+                          {job.company}
+                        </p>
+                        {job.addedAt && (
+                          <time className="opening-date" dateTime={job.addedAt}>
+                            נוספה ב־{openingDate.format(new Date(job.addedAt))}
+                          </time>
+                        )}
+                      </div>
+                    </div>
+                    <div className="opening-meta">
+                      <span className="opening-field-label">מיקום</span>
+                      <span className="opening-location" dir="auto">
+                        {job.location || 'לא צוין'}
+                      </span>
+                    </div>
+                    <div className="opening-meta">
+                      <span className="opening-field-label">מסלול</span>
+                      <span>{tracks[job.track]}</span>
+                    </div>
+                    <div className="opening-meta">
+                      <span className="opening-field-label">זמינות</span>
+                      <span
+                        className={'badge ' + (closed ? 'rejected' : 'receipt')}
+                      >
+                        {closed
+                          ? availabilityStates.closed
+                          : availabilityStates.open}
+                      </span>
+                    </div>
+                    <div className="opening-meta">
+                      <span className="opening-field-label">שלב</span>
+                      <span
+                        className={
+                          'opening-progress badge progress-' + status.state
+                        }
+                      >
+                        {openingStates[
+                          status.state as keyof typeof openingStates
+                        ] ??
+                          historyStates[
+                            status.state as keyof typeof historyStates
+                          ]}
+                      </span>
+                    </div>
+                    <SalaryExpectation role={job.role} />
                   </div>
-                  <div className="opening-heading">
-                    <h3 dir="auto">{job.role}</h3>
-                    <p className="opening-company" dir="auto">
-                      {job.company}
-                    </p>
-                    {job.location && (
-                      <p className="opening-location" dir="auto">
-                        {job.location}
-                      </p>
-                    )}
-                  </div>
-                  <SalaryExpectation role={job.role} />
                   <div className="opening-actions">
                     <a
                       className="opening-primary"
@@ -383,14 +393,6 @@ function BoardContent({
                     >
                       {closed ? 'צפייה במודעה שנסגרה' : 'פתיחת המשרה'}
                     </a>
-                    <span className="opening-progress">
-                      {openingStates[
-                        status.state as keyof typeof openingStates
-                      ] ??
-                        historyStates[
-                          status.state as keyof typeof historyStates
-                        ]}
-                    </span>
                   </div>
                   {job.checkDuplicate && !closed && (
                     <p className="opening-location">
@@ -402,12 +404,12 @@ function BoardContent({
                     <div className="opening-details-body">
                       {job.fit && (
                         <p>
-                          <strong>התאמה:</strong> {job.fit}
+                          <strong>למה זה מתאים:</strong> {job.fit}
                         </p>
                       )}
                       {job.gap && (
                         <p className="opening-gap">
-                          <strong>מה לבדוק:</strong> {job.gap}
+                          <strong>פערים שכדאי לבדוק:</strong> {job.gap}
                         </p>
                       )}
                       <SalaryBasis role={job.role} />
@@ -467,6 +469,43 @@ function BoardContent({
               )}
             </div>
           )}
+        </section>
+        <section className="scan-overview" aria-labelledby="scan-title">
+          <h2 id="scan-title">סריקה ועדכונים</h2>
+          <dl className="datebox" aria-label="סריקות וסנכרון">
+            <div>
+              <dt>סריקת מייל אחרונה</dt>
+              <dd>
+                <ScanTime value={board.mailScanAt} />
+              </dd>
+            </div>
+            <div>
+              <dt>סריקת משרות אחרונה</dt>
+              <dd>
+                <ScanTime value={board.jobsScanAt} />
+              </dd>
+              {board.jobsAdded !== undefined && (
+                <dd className="scan-detail">
+                  {board.jobsAdded === 0
+                    ? 'לא נוספו משרות'
+                    : `משרות שנוספו: ${board.jobsAdded}`}
+                </dd>
+              )}
+            </div>
+            <div>
+              <dt>עדכוני מייל בלוח</dt>
+              <dd>
+                <ScanTime value={board.scannedAt} />
+              </dd>
+              {board.mailSyncPending !== undefined && (
+                <dd className="scan-detail">
+                  {board.mailSyncPending === 0
+                    ? 'אין עדכונים ממתינים'
+                    : `עדכונים שטרם נשמרו: ${board.mailSyncPending}`}
+                </dd>
+              )}
+            </div>
+          </dl>
         </section>
         <section id="applications" aria-labelledby="applications-title">
           <h2 id="applications-title">מעקב הגשות</h2>
