@@ -1,6 +1,15 @@
 import { StrictMode } from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import { TrackerScreen } from '@/feature/tracker/presentation/TrackerScreen';
 import { useBoardController } from '@/feature/tracker/presentation/useBoardController';
 import type { TrackerServices } from '@/feature/tracker/domain/BoardRepository';
 import type { AppResult } from '@/core/result/AppResult';
@@ -110,4 +119,63 @@ describe('screen ownership', () => {
     await waitFor(() => expect(result.current.state.phase).toBe('signedOut'));
     expect(effect).not.toHaveBeenCalled();
   });
+});
+
+it('moves a saved opening between tabs and undoes it without a new snapshot', async () => {
+  const f = fixture();
+  const onAction = vi.fn();
+  const onReload = vi.fn();
+  function LiveScreen() {
+    const controller = useBoardController(f.services, onAction);
+    return <TrackerScreen {...controller} onReload={onReload} />;
+  }
+  render(<LiveScreen />);
+  act(() => f.sessions[0]!(true));
+  act(() => f.boards[0]!({ ok: true, value: board }));
+  const card = screen.getByRole('article');
+  fireEvent.click(within(card).getByText('פרטי המשרה ועדכון סטטוס'));
+  fireEvent.change(within(card).getByLabelText('סטטוס הגשה'), {
+    target: { value: 'submitted' },
+  });
+  await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'הוגשו 1' }));
+  expect(screen.getByRole('article')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'ביטול השינוי האחרון' }));
+  await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'להגשה 1' }));
+  expect(screen.getByRole('article')).toBeVisible();
+  expect(f.services.board.change).toHaveBeenCalledTimes(2);
+  expect(onReload).not.toHaveBeenCalled();
+});
+it('does not overwrite a different status already received from the listener', async () => {
+  const f = fixture();
+  let finish!: (value: AppResult<void>) => void;
+  f.services.board.change = vi.fn(
+    () =>
+      new Promise<AppResult<void>>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const effect = vi.fn();
+  const { result } = renderHook(() => useBoardController(f.services, effect));
+  act(() => f.sessions[0]!(true));
+  act(() => f.boards[0]!({ ok: true, value: board }));
+  act(() => {
+    void result.current.change({
+      key: 'opening',
+      before: null,
+      after: { state: 'submitted' },
+    });
+  });
+  act(() =>
+    f.boards[0]!({
+      ok: true,
+      value: {
+        ...board,
+        statuses: { opening: { state: 'confirmed' } },
+      },
+    }),
+  );
+  await act(async () => finish({ ok: true, value: undefined }));
+  expect(result.current.state.board?.statuses.opening?.state).toBe('confirmed');
 });
