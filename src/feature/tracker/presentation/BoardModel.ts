@@ -1,4 +1,4 @@
-import type { Board, StatusChange } from '../domain/Board';
+import { sameStatus, type Board, type StatusChange } from '../domain/Board';
 export type BoardState = Readonly<{
   phase: 'connecting' | 'signedOut' | 'loading' | 'ready' | 'error';
   board: Board | null;
@@ -39,8 +39,30 @@ export function boardReducer(state: BoardState, event: BoardEvent): BoardState {
       };
     case 'busy':
       return { ...state, busy: true, error: null };
-    case 'saved':
-      return { ...state, busy: false, undo: event.undo ? null : event.change };
+    case 'saved': {
+      const { board } = state;
+      const { key, before, after } = event.change;
+      if (!board) return { ...state, busy: false };
+      const current = board.statuses[key] ?? null;
+      let nextBoard = board;
+      // The transaction succeeded; the live listener may not have caught up yet.
+      // Keep a different value already delivered by the listener.
+      if (sameStatus(current, before) && !sameStatus(current, after)) {
+        const statuses = { ...board.statuses };
+        if (after) statuses[key] = after;
+        else delete statuses[key];
+        nextBoard = { ...board, statuses };
+      }
+      return {
+        ...state,
+        board: nextBoard,
+        busy: false,
+        undo:
+          !event.undo && sameStatus(nextBoard.statuses[key] ?? null, after)
+            ? event.change
+            : null,
+      };
+    }
     case 'settled':
       return { ...state, busy: false, error: event.message };
   }
