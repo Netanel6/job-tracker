@@ -1,30 +1,103 @@
 # Job Tracker
 
-Private Hebrew career board built on WebStarter's feature boundaries, injected repositories,
-pure reducers, shared result types, design primitives and import-boundary checks.
+Job Tracker is a private, Hebrew-language web app for managing a job search. It brings
+vacancies, application history, and résumé references into one board that works on desktop
+and mobile.
 
-## Run
+## Why I built it
 
-Use Node 24.16.0 and npm 11.13.0. `npm ci`, then `npm run dev` for development.
-Firebase configuration comes from the Hosting-reserved `/__/firebase/init.json` endpoint;
-plain localhost does not provide it. Use Firebase Hosting for authenticated integration.
-`npm run build` produces a static site in `out`. No private board data is included in builds.
-Deploy with `firebase deploy --only hosting,firestore:rules --project netanel-job-tracker`.
+I was tracking job links, employer emails, and résumé versions in different places. I wanted
+one place to decide which roles to pursue, see where I had already applied, and remember
+which résumé I sent. I built the board in Hebrew with separate tracks for technology and
+general roles so I could manage both searches together.
 
-## Validate
+## Screenshots
 
-- `npm run check`: typecheck, lint/boundaries, formatting, unit/component tests, build.
-- `npm run docs:check`: documentation links and fences.
-- `npm run test:e2e`: production static-server browser smoke checks with synthetic config.
-  Requires installed Playwright browsers; no real authentication or API calls are used.
-- Authenticated integration is verified separately on Firebase Hosting; never claim the
-  synthetic checks demonstrate a completed Google sign-in.
+The screenshots show the actual app rendered with sample vacancies and application records.
 
-## Documentation
+### Desktop
 
-- [Project facts and verification](docs/PROJECT_CONTEXT.md)
-- [Architecture and ownership](docs/ARCHITECTURE.md)
-- [Firestore contract](docs/WEB_CONTRACT.md)
-- [Decisions and tradeoffs](docs/DECISIONS.md)
-- [Acceptance gates and migration](docs/IMPLEMENTATION_PLAN.md)
-- [Starter adoption context](docs/ADOPTION.md)
+![Desktop job board with Hebrew right-to-left navigation, vacancy filters, and salary estimates](docs/screenshots/job-board-desktop.png)
+
+### Mobile
+
+<img src="docs/screenshots/job-board-mobile.png" alt="Mobile job board with filters and responsive vacancy cards" width="390">
+
+### Application history
+
+![Application history with status totals, filters, and recent applications](docs/screenshots/application-history.png)
+
+## What it does
+
+- **Review openings.** Search by company, role, or location. Filter by career track and
+  switch between ready-to-apply, submitted, closed, and all vacancies.
+- **Prepare an application.** Open the source listing, review the fit and gaps, and find the
+  suggested résumé. Supported roles show a sourced estimate for gross monthly salary in
+  ILS. Use the original listing to apply.
+- **Track outcomes.** Record submissions, acknowledgments, interviews, and rejections.
+  Store which résumé was sent, mark a vacancy as closed independently of its application
+  status, and undo the latest status change.
+- **Check scan activity.** See the latest job and email scan timestamps and any outstanding
+  email updates. Separate jobs can write scan metadata and source records to Firestore, and
+  the dashboard subscribes to those updates.
+
+## How it works
+
+The project builds on WebStarter and uses Next.js, React, TypeScript, Firebase
+Authentication, and Cloud Firestore. Next.js exports static files for Firebase Hosting.
+After Google sign-in, the browser loads the board from Firestore and subscribes to updates.
+Firestore rules restrict reads and status changes to the verified board owner.
+
+| Area                                                     | Responsibility                                                                                                  |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [App and composition](src/app)                           | Serves the static entry point and connects the client route to Firebase.                                        |
+| [Tracker domain](src/feature/tracker/domain)             | Defines typed board records and repository contracts. Resolves application history and current status.          |
+| [Tracker data](src/feature/tracker/data)                 | Validates Firestore documents, subscribes to updates, and uses transactions to protect concurrent status edits. |
+| [Tracker presentation](src/feature/tracker/presentation) | Handles screen state, filtering, and rendering the responsive Hebrew interface.                                 |
+
+The static build contains the application shell. Vacancy and application records are fetched
+after sign-in. The [architecture guide](docs/ARCHITECTURE.md) explains the data flow,
+subscription lifecycle, and status update rules in detail.
+
+## Run locally
+
+Use Node.js **24.16.0** and npm **11.13.0**.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). The authenticated experience requires
+Firebase Hosting, which provides the public Firebase configuration at
+`/__/firebase/init.json`. A plain local server can run the shell and show the configuration
+error state.
+
+```bash
+npm run build
+npm start
+```
+
+The build writes static files to `out/`, and `npm start` serves that build locally.
+The [Hosting workflow](.github/workflows/deploy-hosting.yml) packages and deploys the
+static build to Firebase Hosting when run manually from `main`.
+
+## Verification
+
+| Command              | Coverage                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`      | Type checking, lint and import boundaries, formatting, unit and component tests, and the production build.                      |
+| `npm run docs:check` | Relative documentation links and Markdown fences.                                                                               |
+| `npm run test:e2e`   | Browser smoke tests against the static build. Requires installed Playwright browsers and uses synthetic Firebase configuration. |
+
+The browser smoke tests cover the signed-out shell and configuration errors. End-to-end
+checks for Google sign-in and owner-only Firestore access require a configured Firebase
+Hosting environment.
+
+## Project documentation
+
+- [Project context and verification history](docs/PROJECT_CONTEXT.md)
+- [Firestore schema and scanner contract](docs/WEB_CONTRACT.md)
+- [Architecture decisions](docs/DECISIONS.md)
+- [Implementation and release checks](docs/IMPLEMENTATION_PLAN.md)
+- [WebStarter adoption](docs/ADOPTION.md)
