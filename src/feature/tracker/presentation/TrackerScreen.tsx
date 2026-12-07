@@ -259,7 +259,7 @@ function BoardContent({
         <section className="hero">
           <div>
             <p className="eyebrow">לוח משרות · מרחב פרטי</p>
-            <h1>המשרות שלי</h1>
+            <h1>המשרות של נתנאל</h1>
             <p>מעקב מרוכז אחר הזדמנויות, הגשות ומצב המשרות.</p>
           </div>
         </section>
