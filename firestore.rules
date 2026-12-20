@@ -8,6 +8,7 @@ service cloud.firestore {
     }
     match /boards/career {
       allow get: if isOwner();
+      match /jobScanReports/{id} { allow read: if isOwner(); }
       match /openings/{id} { allow read: if isOwner(); }
       match /applications/{id} { allow read: if isOwner(); }
       match /resumes/{id} { allow read: if isOwner(); }

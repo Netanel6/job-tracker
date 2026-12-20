@@ -1,0 +1,53 @@
+{
+  "A": {
+    "careerPages": [
+      "https://www.gotfriends.co.il/jobslobby/software/mobile-programmer/",
+      "https://www.sqlink.com/",
+      "https://www.dialog.co.il/",
+      "https://www.nisha.co.il/job-high-tech-software/",
+      "https://www.yaelgroup.com/",
+      "https://www.matrix.co.il/",
+      "https://career.malamteam.com/"
+    ],
+    "feeds": []
+  },
+  "B": {
+    "careerPages": [
+      "https://jobs.team8.vc/",
+      "https://jobs.tlv.partners/",
+      "https://www.viola-group.com/",
+      "https://wellfound.com/",
+      "https://insider.geektime.co.il/jobs/",
+      "https://buildots.com/careers/",
+      "https://www.zafran.io/careers"
+    ],
+    "feeds": [
+      ["greenhouse", "pendo", "Pendo"],
+      ["greenhouse", "helloheart", "Hello Heart"],
+      ["ashby", "chamelio", "Chamelio"],
+      ["ashby", "incrmntal", "Incrmntal"],
+      ["greenhouse", "gongio", "Gong"]
+    ]
+  },
+  "C": {
+    "careerPages": [
+      "https://careers.leumi.co.il/",
+      "https://www.boi.org.il/",
+      "https://www.isracard.co.il/",
+      "https://workfinder.co.il/jobs"
+    ],
+    "feeds": [
+      ["greenhouse", "bluevineisrael", "Bluevine"],
+      ["ashby", "Melio-payments", "Melio"]
+    ]
+  },
+  "D": {
+    "careerPages": [
+      "https://www.gov.il/he/departments/civil_service_commission/govil-landing-page",
+      "https://www.tel-aviv.gov.il/",
+      "https://www.herzliya.muni.il/",
+      "https://physics-h.tau.ac.il/positions"
+    ],
+    "feeds": []
+  }
+}

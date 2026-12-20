@@ -140,3 +140,31 @@ export function decodeMetadata(
       : { jobsAdded }),
   };
 }
+
+export function decodeJobScanReport(
+  value: unknown,
+): Pick<Board, 'jobsScanAt' | 'jobsAdded' | 'jobScanCoverage'> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const d = value as Record<string, unknown>;
+  const jobsScanAt = optionalScanDate(d.jobsScanAt);
+  const jobsAdded = optionalCount(d.jobsAdded);
+  const checked = optionalCount(d.feedsChecked);
+  const total = optionalCount(d.feedsTotal);
+  const errors = optionalCount(d.errors);
+  const uncovered = optionalCount(d.uncovered);
+  if (
+    jobsScanAt === undefined ||
+    jobsAdded === undefined ||
+    checked === undefined ||
+    total === undefined ||
+    errors === undefined ||
+    uncovered === undefined ||
+    checked > total
+  )
+    return undefined;
+  return {
+    jobsScanAt,
+    jobsAdded,
+    jobScanCoverage: { checked, total, errors, uncovered },
+  };
+}

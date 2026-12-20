@@ -52,3 +52,14 @@ progress and resume. Read its current document first and use REST `currentDocume
 or `currentDocument.exists=false`; on conflict, reread rather than overwrite. Report the
 source URL and observed evidence. Reuse existing Firebase CLI authorization without printing
 tokens, creating accounts or weakening access rules.
+
+### Job scan reports
+
+The scanner creates immutable documents at `boards/career/jobScanReports/{runId}`
+with `jobsScanAt` (UTC ISO timestamp), `jobsAdded` (read-back verified opening count),
+`feedsChecked` (successfully read direct feeds), `feedsTotal` (configured direct feeds),
+`errors` (feed, opening verification or run failures), and `uncovered` (sources without
+automatic coverage). Counts are nonnegative integers; checked cannot exceed total.
+Zero-result scans also create reports. Only the owner can read them from the client;
+clients never write reports. The board uses the newest valid report when newer than
+legacy metadata, and does not block board access if the optional report read fails.

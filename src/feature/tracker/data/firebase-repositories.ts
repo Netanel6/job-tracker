@@ -12,6 +12,9 @@ import {
   doc,
   onSnapshot,
   runTransaction,
+  query,
+  orderBy,
+  limit,
   type Firestore,
   type DocumentData,
   type QuerySnapshot,
@@ -27,6 +30,7 @@ import type {
 import {
   decodeApplication,
   decodeMetadata,
+  decodeJobScanReport,
   decodeOpening,
   decodeResume,
   decodeStatus,
@@ -114,6 +118,7 @@ export function createBoardRepository(db: Firestore): BoardRepository {
         string,
         DocumentSnapshot<DocumentData> | QuerySnapshot<DocumentData>
       >();
+      let latestReport: ReturnType<typeof decodeJobScanReport>;
       const disposers: (() => void)[] = [];
       const timer = setTimeout(() => {
         if (active && snapshots.size < 5)
@@ -140,8 +145,17 @@ export function createBoardRepository(db: Firestore): BoardRepository {
           );
           if (openings.some((job) => !resumes.some((cv) => cv.id === job.cv)))
             throw Error('Missing resume reference');
+          const legacy = decodeMetadata(metadata.data());
+          const report =
+            latestReport?.jobsScanAt &&
+            (!legacy.jobsScanAt ||
+              Date.parse(latestReport.jobsScanAt) >=
+                Date.parse(legacy.jobsScanAt))
+              ? latestReport
+              : undefined;
           const value: Board = {
-            ...decodeMetadata(metadata.data()),
+            ...legacy,
+            ...report,
             openings,
             resumes,
             applications: rows('applications').map((d) =>
@@ -176,6 +190,24 @@ export function createBoardRepository(db: Firestore): BoardRepository {
             emit();
           },
           fail,
+        ),
+      );
+      disposers.push(
+        onSnapshot(
+          query(
+            collection(board, 'jobScanReports'),
+            orderBy('jobsScanAt', 'desc'),
+            limit(1),
+          ),
+          { includeMetadataChanges: false },
+          (snapshot) => {
+            latestReport = decodeJobScanReport(snapshot.docs[0]?.data());
+            emit();
+          },
+          () => {
+            latestReport = undefined;
+            emit();
+          },
         ),
       );
       for (const key of ['openings', 'applications', 'resumes', 'statuses'])

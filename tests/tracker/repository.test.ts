@@ -23,6 +23,9 @@ vi.mock('firebase/firestore', () => ({
     stops.push(stop);
     return stop;
   },
+  query: (ref: unknown) => ref,
+  orderBy: vi.fn(),
+  limit: vi.fn(),
   runTransaction: run,
 }));
 beforeEach(() => {
@@ -49,6 +52,8 @@ describe('Firestore repository', () => {
     for (const listener of listeners.slice(1)) listener.next(empty);
     expect(next.mock.lastCall?.[0].ok).toBe(true);
     listeners[1]!.fail({ code: 'permission-denied' });
+    expect(next.mock.lastCall?.[0].ok).toBe(true);
+    listeners[2]!.fail({ code: 'permission-denied' });
     expect(next.mock.lastCall?.[0].ok).toBe(false);
     const count = next.mock.calls.length;
     listeners[2]!.next(empty);
