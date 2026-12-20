@@ -1,16 +1,33 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { TrackerServices } from '@/feature/tracker/domain/BoardRepository';
 import { createTrackerServices } from './composition/tracker-client';
 import { TrackerScreen } from '@/feature/tracker/presentation/TrackerScreen';
 import { useBoardController } from '@/feature/tracker/presentation/useBoardController';
+function observeHash(notify: () => void) {
+  window.addEventListener('hashchange', notify);
+  return () => window.removeEventListener('hashchange', notify);
+}
+const getFragment = () => window.location.hash.slice(1);
+
 function Connected({ services }: { services: TrackerServices }) {
   const [announcement, setAnnouncement] = useState('');
   const controller = useBoardController(services, setAnnouncement);
+  const fragment = useSyncExternalStore(observeHash, getFragment, () => '');
+  const hasBoard = !!controller.state.board;
+  useEffect(() => {
+    if (!hasBoard || !fragment) return;
+    const target = document.getElementById(fragment);
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    }
+  }, [fragment, hasBoard]);
   return (
     <>
       <TrackerScreen
         {...controller}
+        fragment={fragment}
         onReload={() => window.location.reload()}
       />
       <p className="sr-only" role="status">

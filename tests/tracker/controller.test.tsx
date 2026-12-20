@@ -133,7 +133,7 @@ it('moves a saved opening between tabs and undoes it without a new snapshot', as
   act(() => f.sessions[0]!(true));
   act(() => f.boards[0]!({ ok: true, value: board }));
   const card = screen.getByRole('article');
-  fireEvent.click(within(card).getByText('פרטי המשרה ועדכון סטטוס'));
+  fireEvent.click(within(card).getByText('פרטים'));
   fireEvent.change(within(card).getByLabelText('סטטוס הגשה'), {
     target: { value: 'submitted' },
   });
@@ -179,3 +179,54 @@ it('does not overwrite a different status already received from the listener', a
   await act(async () => finish({ ok: true, value: undefined }));
   expect(result.current.state.board?.statuses.opening?.state).toBe('confirmed');
 });
+
+it.each(['interview', 'rejected'] as const)(
+  'can record and undo %s for a manual submission without an imported application',
+  async (state) => {
+    const f = fixture();
+    const announce = vi.fn();
+    function Applications() {
+      const controller = useBoardController(f.services, announce);
+      return (
+        <TrackerScreen
+          {...controller}
+          fragment="applications"
+          onReload={vi.fn()}
+        />
+      );
+    }
+    render(<Applications />);
+    const submitted = { state: 'submitted', resume: 'resume.pdf' } as const;
+    act(() => f.sessions[0]!(true));
+    act(() =>
+      f.boards[0]!({
+        ok: true,
+        value: { ...board, applications: [], statuses: { opening: submitted } },
+      }),
+    );
+    fireEvent.change(screen.getByLabelText('סטטוס הגשה'), {
+      target: { value: state },
+    });
+    const outcome = { state, resume: 'resume.pdf' };
+    await waitFor(() =>
+      expect(screen.getByLabelText('סטטוס הגשה')).toHaveValue(state),
+    );
+    expect(f.services.board.change).toHaveBeenCalledWith(
+      { key: 'history:opening', before: null, after: outcome },
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByLabelText('קורות חיים שנשלחו')).toHaveValue(
+      'resume.pdf',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'ביטול השינוי האחרון' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText('סטטוס הגשה')).toHaveValue('submitted'),
+    );
+    expect(f.services.board.change).toHaveBeenLastCalledWith(
+      { key: 'history:opening', before: outcome, after: null },
+      expect.any(AbortSignal),
+    );
+  },
+);
