@@ -23,12 +23,9 @@ if (process.argv.includes('--finalize')) {
         {
           update: {
             name: boardPath,
-            fields: fields({
-              schemaVersion: 2,
-              ownerEmail: source.ownerEmail,
-              scannedAt: source.scannedAt,
-            }),
+            fields: {},
           },
+          updateMask: { fieldPaths: ['payload'] },
           currentDocument: { updateTime: board.updateTime },
         },
       ],
@@ -106,7 +103,6 @@ writes.push({
       ...fields({
         schemaVersion: 2,
         ownerEmail: payload.ownerEmail,
-        scannedAt: payload.careers.scannedAt,
       }),
     },
   },

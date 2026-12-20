@@ -28,6 +28,7 @@ describe('structured board', () => {
     );
     expect(document.querySelector('img')).toBeNull();
     const article = screen.getByRole('article');
+    fireEvent.click(within(article).getByText('פרטים'));
     fireEvent.change(within(article).getByLabelText('מצב המשרה'), {
       target: { value: 'closed' },
     });
@@ -73,6 +74,7 @@ it('preserves explicitly unknown resume on a later progress change', () => {
   const change = vi.fn();
   render(
     <TrackerScreen
+      fragment="applications"
       state={{
         ...initialBoardState,
         phase: 'ready',
@@ -160,7 +162,7 @@ it('shows the latest scan first, supports search and keeps older statuses access
   expect(
     cards.every((card) => !card.textContent?.includes('Applied Inc.')),
   ).toBe(true);
-  expect(screen.getByRole('row', { name: /Applied Inc\./ })).toBeVisible();
+  expect(screen.queryByRole('table')).toBeNull();
   fireEvent.change(screen.getByRole('searchbox', { name: 'חיפוש משרה' }), {
     target: { value: 'walkme adoption' },
   });
@@ -177,77 +179,81 @@ it('shows the latest scan first, supports search and keeps older statuses access
   ).toBeVisible();
 });
 it('opens a direct card link even when the job is outside the default view', () => {
-  window.history.replaceState(null, '', '#job-opening');
-  try {
-    render(
-      <TrackerScreen
-        state={{
-          ...initialBoardState,
-          phase: 'ready',
-          board: {
-            ...board,
-            statuses: { 'availability:opening': { state: 'closed' } },
-          },
-        }}
-        authenticate={vi.fn()}
-        change={vi.fn()}
-        onReload={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole('button', { name: 'הכול 1' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(screen.getByText('Example', { exact: true })).toBeVisible();
-  } finally {
-    window.history.replaceState(null, '', '/');
-  }
+  render(
+    <TrackerScreen
+      fragment="job-opening"
+      state={{
+        ...initialBoardState,
+        phase: 'ready',
+        board: {
+          ...board,
+          statuses: { 'availability:opening': { state: 'closed' } },
+        },
+      }}
+      authenticate={vi.fn()}
+      change={vi.fn()}
+      onReload={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'הכול 1' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(screen.getByText('Example', { exact: true })).toBeVisible();
 });
 
-it('shows scans separately from the last fully synchronized mail check', () => {
-  const displayedBoard = {
+it('shows only job discovery data and hides an absent report', () => {
+  const jobsScanAt = '2026-12-04T19:45:00Z';
+  const view = (data: typeof board) => (
+    <TrackerScreen
+      authenticate={vi.fn()}
+      change={vi.fn()}
+      onReload={vi.fn()}
+      state={{ ...initialBoardState, phase: 'ready', board: data }}
+    />
+  );
+  const legacy = {
     ...board,
-    mailScanAt: '2026-12-04T20:00:00Z',
-    jobsScanAt: '2026-12-04T19:45:00Z',
-    jobsAdded: 0,
+    mailScanAt: jobsScanAt,
     mailSyncPending: 2,
+    scannedAt: jobsScanAt,
   };
-  const props = {
-    authenticate: vi.fn(),
-    change: vi.fn(),
-    onReload: vi.fn(),
-  };
-  const { rerender } = render(
-    <TrackerScreen
-      {...props}
-      state={{ ...initialBoardState, phase: 'ready', board: displayedBoard }}
-    />,
-  );
-  const panel = document.querySelector('.datebox')!;
-  expect(
-    Array.from(panel.querySelectorAll('time'), (time) => time.dateTime),
-  ).toEqual([
-    displayedBoard.mailScanAt,
-    displayedBoard.jobsScanAt,
-    board.scannedAt,
-  ]);
-  expect(
-    within(panel as HTMLElement).getByText('לא נוספו משרות'),
-  ).toBeVisible();
-  expect(
-    within(panel as HTMLElement).getByText('עדכונים שטרם נשמרו: 2'),
-  ).toBeVisible();
-
-  rerender(
-    <TrackerScreen
-      {...props}
-      state={{ ...initialBoardState, phase: 'ready', board }}
-    />,
-  );
-  expect(screen.getAllByText('טרם דווח')).toHaveLength(2);
-  expect(document.querySelector('.datebox time')).toHaveAttribute(
+  const { rerender } = render(view({ ...legacy, jobsScanAt, jobsAdded: 0 }));
+  expect(document.querySelector('.job-scan time')).toHaveAttribute(
     'datetime',
-    board.scannedAt,
+    jobsScanAt,
+  );
+  expect(screen.getByText(/לא נוספו משרות/)).toBeVisible();
+  expect(screen.queryByText(/מייל|עדכונים שטרם/)).toBeNull();
+  rerender(view({ ...board, jobsScanAt, jobsAdded: 3 }));
+  expect(screen.getByText(/נוספו 3 משרות/)).toBeVisible();
+  rerender(view(legacy));
+  expect(document.querySelector('.job-scan')).toBeNull();
+  expect(screen.getByRole('article')).toBeVisible();
+});
+
+it('keeps only the active section visible and supports application links', () => {
+  const view = (fragment: string) => (
+    <TrackerScreen
+      fragment={fragment}
+      authenticate={vi.fn()}
+      change={vi.fn()}
+      onReload={vi.fn()}
+      state={{ ...initialBoardState, phase: 'ready', board }}
+    />
+  );
+  const { rerender } = render(view('application-application'));
+  expect(screen.getByRole('link', { name: 'מעקב הגשות' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(screen.getByRole('row', { name: /Employer/ })).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+  rerender(view('resumes'));
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('link', { name: 'resume.pdf' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('file_id=fixture'),
   );
 });
 
@@ -259,8 +265,9 @@ it('tracks the manual submission and the following employer receipt on one row',
     role: 'Help Desk and System Administrator',
   };
   const change = vi.fn();
-  const view = (statuses: typeof board.statuses) => (
+  const view = (statuses: typeof board.statuses, fragment = 'applications') => (
     <TrackerScreen
+      fragment={fragment}
       state={{
         ...initialBoardState,
         phase: 'ready',
@@ -276,8 +283,9 @@ it('tracks the manual submission and the following employer receipt on one row',
   const metric = (label: string) =>
     screen.getByText(label, { exact: true }).closest('.metric');
   expect(metric('הגשות')).toHaveTextContent('0');
+  rerender(view({}, 'openings'));
   const card = screen.getByRole('article');
-  fireEvent.click(within(card).getByText('פרטי המשרה ועדכון סטטוס'));
+  fireEvent.click(within(card).getByText('פרטים'));
   fireEvent.change(within(card).getByLabelText('סטטוס הגשה'), {
     target: { value: 'submitted' },
   });

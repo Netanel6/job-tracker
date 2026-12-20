@@ -1,7 +1,6 @@
 import type { Board } from '@/feature/tracker/domain/Board';
 export const board: Board = {
   ownerEmail: 'owner@example.test',
-  scannedAt: '2026-12-03T10:00:00Z',
   connected: true,
   resumes: [{ id: 'engineering', file: 'resume.pdf', libraryId: 'fixture' }],
   openings: [
@@ -27,7 +26,7 @@ export const board: Board = {
       role: 'Engineer',
       track: 'tech',
       status: 'receipt',
-      origin: 'Email',
+      origin: 'אתר החברה',
       date: '3.12',
       resume: null,
       summary: 'Details',

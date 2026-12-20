@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/core/designsystem/Button';
 import type { Board, Status, StatusChange } from '../domain/Board';
 import { applicationLedger, ledgerState } from '../domain/ApplicationLedger';
@@ -11,26 +11,87 @@ const scanDate = new Intl.DateTimeFormat('he-IL', {
   timeStyle: 'short',
 });
 
-function ScanTime({ value }: { value: string | undefined }) {
-  return value ? (
-    <time dateTime={value}>{scanDate.format(new Date(value))}</time>
-  ) : (
-    <span>טרם דווח</span>
+const sections = {
+  openings: 'משרות',
+  applications: 'מעקב הגשות',
+  resumes: 'קורות חיים',
+};
+function sectionFor(fragment: string) {
+  if (fragment === 'applications' || fragment.startsWith('application-'))
+    return 'applications';
+  return fragment === 'resumes' ? 'resumes' : 'openings';
+}
+
+function JobScan({ board }: { board: Board }) {
+  if (!board.jobsScanAt) return null;
+  return (
+    <p className="job-scan">
+      סריקת משרות אחרונה{' '}
+      <time dateTime={board.jobsScanAt}>
+        {scanDate.format(new Date(board.jobsScanAt))}
+      </time>
+      {board.jobsAdded !== undefined && (
+        <span>
+          {' '}
+          ·{' '}
+          {board.jobsAdded === 0
+            ? 'לא נוספו משרות'
+            : board.jobsAdded === 1
+              ? 'נוספה משרה אחת'
+              : `נוספו ${board.jobsAdded} משרות`}
+        </span>
+      )}
+    </p>
+  );
+}
+
+const paths = {
+  work: 'M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12q10 4 20 0M12 13v3',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  external: 'M6 18 18 6M7 6h11v11',
+  down: 'm6 9 6 6 6-6',
+  file: 'M14 2H5v20h14V7l-5-5ZM14 2v6h5M9 12h6M9 16h6',
+};
+function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
   );
 }
 
 const openingStates = {
   open: 'טרם הוגשה',
-  submitted: 'הוגשה · ממתין לאישור',
-  confirmed: 'אישור קבלה מהמעסיק',
+  submitted: 'הוגשה',
+  confirmed: 'אישור קבלה',
 };
 const historyStates = {
   unsubmitted: 'טרם הוגשה',
-  applied: 'הוגש',
+  applied: 'הוגשה',
   receipt: 'אישור קבלה',
   interview: 'ראיון',
   rejected: 'דחייה',
   decision: 'ממתין להחלטה',
+};
+const submittedStates = {
+  ...openingStates,
+  interview: historyStates.interview,
+  rejected: historyStates.rejected,
+};
+const progressLabels: Record<Status['state'], string> = {
+  ...openingStates,
+  ...historyStates,
+  closed: 'סגורה',
 };
 const openingViews = [
   ['ready', 'להגשה'],
@@ -72,7 +133,7 @@ function Select({
 }) {
   return (
     <label className="control">
-      {label}
+      <span>{label}</span>
       <select
         aria-label={label}
         value={value}
@@ -107,26 +168,33 @@ function StatusControls({
     change({ key, before: board.statuses[key] ?? null, after });
   }
   const history = recordKey.startsWith('history:');
+  const options = history
+    ? historyStates
+    : value.state === 'open'
+      ? openingStates
+      : submittedStates;
+  function updateProgress(state: string) {
+    // Advanced outcomes belong to the history namespace even for a manual submission.
+    const key =
+      !history && (state === 'interview' || state === 'rejected')
+        ? 'history:' + recordKey
+        : recordKey;
+    if (state === 'open') return save(key, null);
+    save(key, {
+      state: state as Status['state'],
+      ...(state !== 'unsubmitted' && value.resume !== undefined
+        ? { resume: value.resume }
+        : {}),
+    });
+  }
   return (
     <div className="status-controls">
       <Select
         label="סטטוס הגשה"
         value={value.state}
-        options={history ? historyStates : openingStates}
+        options={options}
         disabled={disabled}
-        onChange={(state) =>
-          save(
-            recordKey,
-            !history && state === 'open'
-              ? null
-              : {
-                  state: state as Status['state'],
-                  ...(value.resume !== undefined
-                    ? { resume: value.resume }
-                    : {}),
-                },
-          )
-        }
+        onChange={updateProgress}
       />
       <Select
         label="מצב המשרה"
@@ -160,34 +228,27 @@ function StatusControls({
     </div>
   );
 }
-function linkedOpeningId() {
-  const hash = typeof window === 'undefined' ? '' : window.location.hash;
-  return hash.startsWith('#job-') ? hash.slice(1) : '';
-}
-function BoardContent({
-  board,
-  busy,
-  change,
-}: {
+type BoardProps = {
   board: Board;
   busy: boolean;
   change: (change: StatusChange) => void;
-}) {
+  fragment: string;
+};
+function BoardContent({ board, busy, change, fragment }: BoardProps) {
+  const section = sectionFor(fragment);
   const [query, setQuery] = useState('');
   const [track, setTrack] = useState('');
-  const [openingView, setOpeningView] = useState<OpeningView>(() =>
-    linkedOpeningId() ? 'all' : 'ready',
+  const [openingView, setOpeningView] = useState<OpeningView>(
+    fragment.startsWith('job-') ? 'all' : 'ready',
   );
-  useEffect(() => {
-    const id = linkedOpeningId();
-    if (id) document.getElementById(id)?.scrollIntoView?.();
-  }, []);
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyFilter, setHistoryFilter] = useState('');
   const [historyAvailability, setHistoryAvailability] = useState('');
-  const [source, setSource] = useState('');
   const disabled = busy || !board.connected;
-  const { entries, byOpening } = applicationLedger(board);
+  const { entries, byOpening } = useMemo(
+    () => applicationLedger(board),
+    [board],
+  );
   function openingGroup(id: string): Exclude<OpeningView, 'all'> {
     const entry = byOpening.get(id)!;
     if (board.statuses[entry.availabilityKey]?.state === 'closed')
@@ -232,92 +293,65 @@ function BoardContent({
         .toLowerCase()
         .includes(historyQuery.trim().toLowerCase()) &&
       (!historyFilter || ledgerState(status) === historyFilter) &&
-      (!source || row.origin === source) &&
       (!historyAvailability ||
         (board.statuses[availabilityKey]?.state ?? 'open') ===
           historyAvailability),
   );
   return (
-    <>
-      <header className="top">
-        <div className="shell bar">
-          <strong className="board-brand">
-            <span className="brand-mark" aria-hidden="true">
-              ל
-            </span>
-            <span>לוח חיפוש עבודה</span>
-          </strong>
-          <nav aria-label="ניווט בלוח">
-            <a href="#openings">משרות</a>
-            <a href="#applications">מעקב הגשות</a>
-            <a href="#resumes">קורות חיים</a>
-          </nav>
-          <span className="private">לוח פרטי</span>
-        </div>
-      </header>
-      <main className="shell">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">לוח משרות · מרחב פרטי</p>
-            <h1>המשרות של נתנאל</h1>
-            <p>מעקב מרוכז אחר הזדמנויות, הגשות ומצב המשרות.</p>
+    <main className="shell" id={section} tabIndex={-1}>
+      {section === 'openings' && (
+        <section aria-labelledby="openings-title">
+          <div className="section-title">
+            <h2 id="openings-title">משרות</h2>
+            <JobScan board={board} />
           </div>
-        </section>
-        <section id="openings" aria-labelledby="openings-title">
-          <h2 id="openings-title" className="sr-only">
-            משרות לבחינה
-          </h2>
-          <div className="opening-views" role="group" aria-label="תצוגת משרות">
-            {openingViews.map(([key, label]) => (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={openingView === key}
-                onClick={() => setOpeningView(key)}
-              >
-                {label} <span>{openingCounts[key]}</span>
-              </button>
-            ))}
-          </div>
-          <div className="filters opening-filters">
-            <label>
-              חיפוש משרה
-              <input
-                type="search"
-                placeholder="חברה, תפקיד או עיר"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+          <div className="toolbar">
+            <div
+              className="opening-views"
+              role="group"
+              aria-label="תצוגת משרות"
+            >
+              {openingViews.map(([key, label]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={openingView === key}
+                  onClick={() => setOpeningView(key)}
+                >
+                  {label} <span>{openingCounts[key]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="filters opening-filters">
+              <label className="search">
+                <span className="sr-only">חיפוש משרה</span>
+                <Icon name="search" />
+                <input
+                  type="search"
+                  placeholder="חברה, תפקיד או עיר"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <Select
+                label="מסלול"
+                value={track}
+                options={{ '': 'כל המסלולים', ...tracks }}
+                onChange={setTrack}
               />
-            </label>
-            <Select
-              label="מסלול"
-              value={track}
-              options={{ '': 'כל המסלולים', ...tracks }}
-              onChange={setTrack}
-            />
+            </div>
           </div>
-          <div className="opening-results">
-            <p role="status">
-              {openings.length} מתוך {openingCounts[openingView]} משרות בתצוגה ·
-              החדשות קודם
-            </p>
-            {(query || track) && (
+          {(query || track) && (
+            <div className="results">
+              <p role="status">
+                {openings.length} מתוך {openingCounts[openingView]} משרות
+              </p>
               <button type="button" onClick={clearOpeningFilters}>
                 ניקוי חיפוש וסינון
               </button>
-            )}
-          </div>
-          <div className="grid">
-            {openings.length > 0 && (
-              <div className="opening-column-labels" aria-hidden="true">
-                <span>תפקיד וחברה</span>
-                <span>מיקום</span>
-                <span>מסלול</span>
-                <span>זמינות</span>
-                <span>שלב</span>
-                <span>הערכת שכר</span>
-              </div>
-            )}
+            </div>
+          )}
+          <div className="job-list">
             {openings.map((job) => {
               const { status, recordKey, availabilityKey } = byOpening.get(
                 job.id,
@@ -329,62 +363,51 @@ function BoardContent({
                   className="opening-card"
                   key={job.id}
                   id={'job-' + job.id}
+                  tabIndex={-1}
                 >
                   <div className="opening-row">
                     <div className="opening-heading">
-                      <span className="company-mark" aria-hidden="true">
-                        {job.company.trim().slice(0, 2)}
+                      <span
+                        className="company-mark"
+                        aria-hidden="true"
+                        data-tone={job.company.charCodeAt(0) % 5}
+                      >
+                        {job.company.trim().slice(0, 2).toUpperCase()}
                       </span>
                       <div>
-                        <h3 dir="auto">{job.role}</h3>
-                        <p className="opening-company" dir="auto">
-                          {job.company}
-                        </p>
-                        {job.addedAt && (
-                          <time className="opening-date" dateTime={job.addedAt}>
-                            נוספה ב־{openingDate.format(new Date(job.addedAt))}
-                          </time>
+                        <h3>
+                          <bdi>{job.role}</bdi>
+                        </h3>
+                        <div className="company-line">
+                          <bdi>{job.company}</bdi>
+                          {job.location && <bdi>{job.location}</bdi>}
+                          {job.addedAt && (
+                            <time dateTime={job.addedAt}>
+                              נוספה ב־
+                              {openingDate.format(new Date(job.addedAt))}
+                            </time>
+                          )}
+                        </div>
+                        {job.checkDuplicate && !closed && (
+                          <small className="warning">
+                            כדאי לבדוק אם כבר הגשת מועמדות
+                          </small>
                         )}
                       </div>
                     </div>
-                    <div className="opening-meta">
-                      <span className="opening-field-label">מיקום</span>
-                      <span className="opening-location" dir="auto">
-                        {job.location || 'לא צוין'}
-                      </span>
+                    <div className="progress">
+                      {closed && <span className="closed">סגורה</span>}
+                      {(!closed ||
+                        !['open', 'unsubmitted'].includes(status.state)) && (
+                        <span>
+                          {openingView === 'ready' &&
+                          status.state !== 'decision'
+                            ? tracks[job.track]
+                            : progressLabels[status.state]}
+                        </span>
+                      )}
                     </div>
-                    <div className="opening-meta">
-                      <span className="opening-field-label">מסלול</span>
-                      <span>{tracks[job.track]}</span>
-                    </div>
-                    <div className="opening-meta">
-                      <span className="opening-field-label">זמינות</span>
-                      <span
-                        className={'badge ' + (closed ? 'rejected' : 'receipt')}
-                      >
-                        {closed
-                          ? availabilityStates.closed
-                          : availabilityStates.open}
-                      </span>
-                    </div>
-                    <div className="opening-meta">
-                      <span className="opening-field-label">שלב</span>
-                      <span
-                        className={
-                          'opening-progress badge progress-' + status.state
-                        }
-                      >
-                        {openingStates[
-                          status.state as keyof typeof openingStates
-                        ] ??
-                          historyStates[
-                            status.state as keyof typeof historyStates
-                          ]}
-                      </span>
-                    </div>
-                    <SalaryExpectation role={job.role} />
-                  </div>
-                  <div className="opening-actions">
+                    <SalaryExpectation role={job.role} compact />
                     <a
                       className="opening-primary"
                       href={job.url}
@@ -392,53 +415,17 @@ function BoardContent({
                       rel="noopener noreferrer"
                     >
                       {closed ? 'צפייה במודעה שנסגרה' : 'פתיחת המשרה'}
+                      <Icon name="external" />
                     </a>
                   </div>
-                  {job.checkDuplicate && !closed && (
-                    <p className="opening-location">
-                      כדאי לבדוק שלא הוגשה כבר מועמדות.
-                    </p>
-                  )}
                   <details className="opening-details">
-                    <summary>פרטי המשרה ועדכון סטטוס</summary>
+                    <summary
+                      aria-label={'פרטי המשרה ועדכון סטטוס – ' + job.company}
+                    >
+                      <span>פרטים</span>
+                      <Icon name="down" />
+                    </summary>
                     <div className="opening-details-body">
-                      {job.fit && (
-                        <p>
-                          <strong>למה זה מתאים:</strong> {job.fit}
-                        </p>
-                      )}
-                      {job.gap && (
-                        <p className="opening-gap">
-                          <strong>פערים שכדאי לבדוק:</strong> {job.gap}
-                        </p>
-                      )}
-                      <SalaryBasis role={job.role} />
-                      <dl>
-                        <dt>מקור</dt>
-                        <dd>
-                          <Link href={job.url}>{job.source}</Link>
-                        </dd>
-                        {cv && (
-                          <>
-                            <dt>קורות חיים מוצעים</dt>
-                            <dd>
-                              <Link href={resumeUrl(cv.libraryId)}>
-                                {cv.file}
-                              </Link>
-                            </dd>
-                          </>
-                        )}
-                        {job.portfolio &&
-                          board.resumes
-                            .filter((cv) => cv.id === 'portfolio')
-                            .map((cv) => (
-                              <dd key={cv.id}>
-                                <Link href={resumeUrl(cv.libraryId)}>
-                                  {cv.file}
-                                </Link>
-                              </dd>
-                            ))}
-                      </dl>
                       <StatusControls
                         board={board}
                         recordKey={recordKey}
@@ -447,12 +434,53 @@ function BoardContent({
                         disabled={disabled}
                         change={change}
                       />
-                      <a
-                        href={'#job-' + job.id}
-                        aria-label={'קישור למשרה ' + job.company}
-                      >
-                        קישור לכרטיס
-                      </a>
+                      <div className="notes">
+                        {job.fit && (
+                          <p>
+                            <strong>למה המשרה מתאימה</strong> {job.fit}
+                          </p>
+                        )}
+                        {job.gap && (
+                          <p className="opening-gap">
+                            <strong>מה כדאי לבדוק</strong> {job.gap}
+                          </p>
+                        )}
+                        <SalaryBasis role={job.role} />
+                        <dl>
+                          <dt>מסלול</dt>
+                          <dd>{tracks[job.track]}</dd>
+                          <dt>מקור</dt>
+                          <dd>
+                            <Link href={job.url}>{job.source}</Link>
+                          </dd>
+                          {cv && (
+                            <>
+                              <dt>קורות חיים מוצעים</dt>
+                              <dd>
+                                <Link href={resumeUrl(cv.libraryId)}>
+                                  {cv.file}
+                                </Link>
+                              </dd>
+                            </>
+                          )}
+                          {job.portfolio &&
+                            board.resumes
+                              .filter((cv) => cv.id === 'portfolio')
+                              .map((cv) => (
+                                <dd key={cv.id}>
+                                  <Link href={resumeUrl(cv.libraryId)}>
+                                    {cv.file}
+                                  </Link>
+                                </dd>
+                              ))}
+                        </dl>
+                        <a
+                          href={'#job-' + job.id}
+                          aria-label={'קישור למשרה ' + job.company}
+                        >
+                          קישור לכרטיס
+                        </a>
+                      </div>
                     </div>
                   </details>
                 </article>
@@ -470,85 +498,55 @@ function BoardContent({
             </div>
           )}
         </section>
-        <section className="scan-overview" aria-labelledby="scan-title">
-          <h2 id="scan-title">סריקה ועדכונים</h2>
-          <dl className="datebox" aria-label="סריקות וסנכרון">
-            <div>
-              <dt>סריקת מייל אחרונה</dt>
-              <dd>
-                <ScanTime value={board.mailScanAt} />
-              </dd>
+      )}
+      {section === 'applications' && (
+        <section aria-labelledby="applications-title">
+          <div className="section-title">
+            <h2 id="applications-title">מעקב הגשות</h2>
+            <div className="metrics">
+              {[
+                [
+                  'הגשות',
+                  entries.filter(
+                    ({ status }) =>
+                      !['decision', 'unsubmitted', 'open'].includes(
+                        ledgerState(status),
+                      ),
+                  ).length,
+                ],
+                [
+                  'אישורי קבלה',
+                  entries.filter(
+                    ({ status }) => ledgerState(status) === 'receipt',
+                  ).length,
+                ],
+                [
+                  'ראיונות',
+                  entries.filter(
+                    ({ status }) => ledgerState(status) === 'interview',
+                  ).length,
+                ],
+                [
+                  'דחיות',
+                  entries.filter(
+                    ({ status }) => ledgerState(status) === 'rejected',
+                  ).length,
+                ],
+              ].map(([label, count]) => (
+                <div className="metric" key={label}>
+                  <b>{count}</b>
+                  <span>{label}</span>
+                </div>
+              ))}
             </div>
-            <div>
-              <dt>סריקת משרות אחרונה</dt>
-              <dd>
-                <ScanTime value={board.jobsScanAt} />
-              </dd>
-              {board.jobsAdded !== undefined && (
-                <dd className="scan-detail">
-                  {board.jobsAdded === 0
-                    ? 'לא נוספו משרות'
-                    : `משרות שנוספו: ${board.jobsAdded}`}
-                </dd>
-              )}
-            </div>
-            <div>
-              <dt>עדכוני מייל בלוח</dt>
-              <dd>
-                <ScanTime value={board.scannedAt} />
-              </dd>
-              {board.mailSyncPending !== undefined && (
-                <dd className="scan-detail">
-                  {board.mailSyncPending === 0
-                    ? 'אין עדכונים ממתינים'
-                    : `עדכונים שטרם נשמרו: ${board.mailSyncPending}`}
-                </dd>
-              )}
-            </div>
-          </dl>
-        </section>
-        <section id="applications" aria-labelledby="applications-title">
-          <h2 id="applications-title">מעקב הגשות</h2>
-          <div className="metrics">
-            {[
-              [
-                'הגשות',
-                entries.filter(
-                  ({ status }) =>
-                    !['decision', 'unsubmitted', 'open'].includes(
-                      ledgerState(status),
-                    ),
-                ).length,
-              ],
-              [
-                'אישורי קבלה',
-                entries.filter(
-                  ({ status }) => ledgerState(status) === 'receipt',
-                ).length,
-              ],
-              [
-                'ראיונות',
-                entries.filter(
-                  ({ status }) => ledgerState(status) === 'interview',
-                ).length,
-              ],
-              [
-                'דחיות',
-                entries.filter(
-                  ({ status }) => ledgerState(status) === 'rejected',
-                ).length,
-              ],
-            ].map(([label, count]) => (
-              <div className="metric" key={label}>
-                <b>{count}</b>
-                <span>{label}</span>
-              </div>
-            ))}
           </div>
-          <div className="filters">
-            <label>
-              חיפוש במעקב
+          <div className="filters history-filters">
+            <label className="search">
+              <span className="sr-only">חיפוש במעקב</span>
+              <Icon name="search" />
               <input
+                type="search"
+                placeholder="חיפוש לפי חברה או תפקיד"
                 value={historyQuery}
                 onChange={(e) => setHistoryQuery(e.target.value)}
               />
@@ -560,125 +558,149 @@ function BoardContent({
               onChange={setHistoryFilter}
             />
             <Select
-              label="סינון מקור"
-              value={source}
-              options={{
-                '': 'כל המקורות',
-                ...Object.fromEntries(
-                  entries.map(({ row }) => [row.origin, row.origin]),
-                ),
-              }}
-              onChange={setSource}
-            />
-            <Select
               label="סינון מצב במעקב"
               value={historyAvailability}
               options={{ '': 'כל המצבים', ...availabilityStates }}
               onChange={setHistoryAvailability}
             />
           </div>
-          <p>
-            {applications.length} מתוך {entries.length} רשומות
-          </p>
-          <div className="ledger table-scroll">
-            <table
-              className="application-table"
-              role="table"
-              aria-label="מעקב הגשות"
-            >
-              <thead role="rowgroup">
-                <tr role="row">
-                  <th scope="col" role="columnheader">
-                    חברה ומשרה
-                  </th>
-                  <th scope="col" role="columnheader">
-                    סטטוס
-                  </th>
-                  <th scope="col" role="columnheader">
-                    מקור ותאריך
-                  </th>
-                  <th scope="col" role="columnheader">
-                    פרטים
-                  </th>
-                </tr>
-              </thead>
-              <tbody role="rowgroup">
-                {applications.map(
-                  ({ row, status, recordKey, availabilityKey }) => {
-                    return (
-                      <tr key={row.id} id={'application-' + row.id} role="row">
-                        <td role="cell">
-                          <strong dir="auto">{row.company}</strong>
-                          <small dir="auto">{row.role}</small>
-                          <small>{tracks[row.track]}</small>
-                        </td>
-                        <td role="cell">
-                          <StatusControls
-                            board={board}
-                            recordKey={recordKey}
-                            availabilityKey={availabilityKey}
-                            value={status}
-                            disabled={disabled}
-                            change={change}
-                          />
-                        </td>
-                        <td role="cell">
-                          <span className="mobile-label" aria-hidden="true">
-                            מקור ותאריך
-                          </span>
-                          {row.origin}
-                          <small>
-                            {status.state === 'unsubmitted'
-                              ? 'טרם הוגשה'
-                              : (row.date ?? 'לא תועד')}
-                          </small>
-                        </td>
-                        <td role="cell">
-                          <details>
-                            <summary>פרטי המועמדות</summary>
-                            {row.summary && <p>{row.summary}</p>}
-                            {row.salary && <p>שכר שתועד: {row.salary}</p>}
-                            <SalaryExpectation role={row.role} />
-                            <SalaryBasis role={row.role} />
-                            {row.links.map(([label, url]) => (
-                              <p key={url}>
-                                <Link href={url}>{label}</Link>
-                              </p>
-                            ))}
-                            {status.state === 'decision' && (
-                              <p>טרם הוחלט אם להגיש ידנית.</p>
-                            )}
-                          </details>
-                        </td>
-                      </tr>
-                    );
-                  },
-                )}
-              </tbody>
-            </table>
-          </div>
-          {!applications.length && <p>לא נמצאו רשומות לפי הסינון.</p>}
+          {(historyQuery || historyFilter || historyAvailability) && (
+            <div className="results">
+              <p role="status">
+                {applications.length} מתוך {entries.length} רשומות
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryQuery('');
+                  setHistoryFilter('');
+                  setHistoryAvailability('');
+                }}
+              >
+                ניקוי חיפוש וסינון
+              </button>
+            </div>
+          )}
+          {applications.length > 0 && (
+            <div className="ledger">
+              <table
+                className="application-table"
+                role="table"
+                aria-label="מעקב הגשות"
+              >
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col" role="columnheader">
+                      חברה ומשרה
+                    </th>
+                    <th scope="col" role="columnheader">
+                      סטטוס
+                    </th>
+                    <th scope="col" role="columnheader">
+                      תאריך הגשה
+                    </th>
+                    <th scope="col" role="columnheader">
+                      פרטים
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {applications.map(
+                    ({ row, status, recordKey, availabilityKey }) => {
+                      return (
+                        <tr
+                          key={row.id}
+                          id={'application-' + row.id}
+                          tabIndex={-1}
+                          role="row"
+                        >
+                          <td role="cell">
+                            <strong dir="auto">{row.company}</strong>
+                            <small>
+                              <bdi>{row.role}</bdi>
+                            </small>
+                            <small>{tracks[row.track]}</small>
+                          </td>
+                          <td role="cell">
+                            <StatusControls
+                              board={board}
+                              recordKey={recordKey}
+                              availabilityKey={availabilityKey}
+                              value={status}
+                              disabled={disabled}
+                              change={change}
+                            />
+                          </td>
+                          <td role="cell">
+                            <span className="mobile-label" aria-hidden="true">
+                              תאריך הגשה
+                            </span>
+                            <small>
+                              {status.state === 'unsubmitted'
+                                ? 'טרם הוגשה'
+                                : (row.date ?? 'לא תועד')}
+                            </small>
+                          </td>
+                          <td role="cell">
+                            <details>
+                              <summary>פרטי המועמדות</summary>
+                              {row.summary && <p>{row.summary}</p>}
+                              {row.salary && <p>שכר שתועד: {row.salary}</p>}
+                              <SalaryExpectation role={row.role} />
+                              <SalaryBasis role={row.role} />
+                              {row.links.map(([label, url]) => (
+                                <p key={url}>
+                                  <Link href={url}>{label}</Link>
+                                </p>
+                              ))}
+                              {status.state === 'decision' && (
+                                <p>טרם הוחלט אם להגיש ידנית.</p>
+                              )}
+                            </details>
+                          </td>
+                        </tr>
+                      );
+                    },
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!applications.length && (
+            <p className="opening-empty">לא נמצאו רשומות בתצוגה הזו.</p>
+          )}
         </section>
-        <section id="resumes">
-          <h2>קורות חיים וקבצים</h2>
-          <ul>
+      )}
+      {section === 'resumes' && (
+        <section>
+          <h2 className="section-title">קורות חיים וקבצים</h2>
+          <ul className="resumes">
             {board.resumes.map((cv) => (
               <li key={cv.id}>
-                <Link href={resumeUrl(cv.libraryId)}>{cv.file}</Link>
+                <Link href={resumeUrl(cv.libraryId)}>
+                  <Icon name="file" />
+                  <bdi dir="auto">{cv.file}</bdi>
+                  <Icon name="external" />
+                </Link>
               </li>
             ))}
           </ul>
+          {!board.resumes.length && (
+            <p className="opening-empty">עדיין אין קבצים בלוח.</p>
+          )}
         </section>
-      </main>
-    </>
+      )}
+    </main>
   );
 }
 export function TrackerScreen({
+  fragment = '',
   state,
   authenticate,
   change,
   onReload,
 }: {
+  fragment?: string;
   state: BoardState;
   authenticate: (signingIn: boolean) => void;
   change: (change: StatusChange, undo?: boolean) => void;
@@ -700,18 +722,46 @@ export function TrackerScreen({
     );
   return (
     <>
-      <div className="cloud-session">
-        <span role="status">
-          {state.board?.connected
-            ? 'מחובר · מסונכרן בענן'
-            : state.phase === 'loading'
-              ? 'טוען את הלוח…'
-              : 'ממתין לחיבור לענן'}
-        </span>
-        <Button disabled={state.busy} onClick={() => authenticate(false)}>
-          התנתקות
-        </Button>
-      </div>
+      <header>
+        <div className="shell bar">
+          <h1>
+            <span className="brand-mark">
+              <Icon name="work" />
+            </span>
+            המשרות של נתנאל
+          </h1>
+          {state.board && (
+            <nav aria-label="ניווט בלוח">
+              {Object.entries(sections).map(([key, label]) => (
+                <a
+                  key={key}
+                  href={'#' + key}
+                  aria-current={
+                    key === sectionFor(fragment) ? 'page' : undefined
+                  }
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          )}
+          <div className="session">
+            <span
+              role="status"
+              className={state.board?.connected ? 'online' : ''}
+            >
+              {state.board?.connected
+                ? 'מסונכרן'
+                : state.phase === 'loading'
+                  ? 'טוען את הלוח…'
+                  : 'ממתין לחיבור'}
+            </span>
+            <Button disabled={state.busy} onClick={() => authenticate(false)}>
+              התנתקות
+            </Button>
+          </div>
+        </div>
+      </header>
       {state.error && (
         <div className="shell" role="alert">
           {state.error}
@@ -723,7 +773,13 @@ export function TrackerScreen({
         </p>
       )}
       {state.board && (
-        <BoardContent board={state.board} busy={state.busy} change={change} />
+        <BoardContent
+          key={/^(job|application)-/.test(fragment) ? fragment : 'board'}
+          fragment={fragment}
+          board={state.board}
+          busy={state.busy}
+          change={change}
+        />
       )}
       {state.undo && (
         <div className="status-notice">

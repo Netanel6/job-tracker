@@ -89,9 +89,12 @@ export function applicationLedger(board: Board) {
     const opening = board.statuses[job.id];
     const availabilityKey = 'availability:' + job.id;
     const recordKey = override ? historyKey : job.id;
-    const status = override
-      ? { ...opening, ...override }
-      : (opening ?? { state: 'open' });
+    const status =
+      override?.state === 'unsubmitted'
+        ? { state: override.state }
+        : override
+          ? { ...opening, ...override }
+          : (opening ?? { state: 'open' });
     const entry: LedgerEntry = {
       row: {
         id: job.id,

@@ -14,11 +14,17 @@ export function estimateSalary(role: string) {
   return bands.find((band) => band.pattern.test(role));
 }
 
-export function SalaryExpectation({ role }: { role: string }) {
+export function SalaryExpectation({
+  role,
+  compact = false,
+}: {
+  role: string;
+  compact?: boolean;
+}) {
   const band = estimateSalary(role);
   return (
     <div className="salary-expectation">
-      <span className="salary-eyebrow">ציפיות שכר מומלצות</span>
+      {!compact && <span className="salary-eyebrow">ציפיות שכר מומלצות</span>}
       {band ? (
         <>
           <strong className="salary-value">
@@ -27,12 +33,14 @@ export function SalaryExpectation({ role }: { role: string }) {
             </bdi>
           </strong>
           <span className="salary-qualifier">
-            ברוטו לחודש · הערכה, לא שכר שפורסם
+            {compact
+              ? 'הערכת ברוטו לחודש'
+              : 'ברוטו לחודש · הערכה, לא שכר שפורסם'}
           </span>
         </>
       ) : (
         <span className="salary-qualifier">
-          אין הערכה אמינה לתפקיד הזה עדיין
+          {compact ? 'אין הערכת שכר' : 'אין הערכה אמינה לתפקיד הזה עדיין'}
         </span>
       )}
     </div>

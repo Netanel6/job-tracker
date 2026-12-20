@@ -85,7 +85,7 @@ export function decodeApplication(id: string, value: unknown): Application {
     role: optional(d.role),
     track: track(d.track ?? 'unknown'),
     status: state(d.status),
-    origin: string(d.origin),
+    origin: optional(d.origin),
     date: nullable(d.date),
     resume: nullable(d.resume),
     summary: optional(d.summary),
@@ -127,33 +127,16 @@ function optionalCount(value: unknown) {
 }
 export function decodeMetadata(
   value: unknown,
-): Pick<
-  Board,
-  | 'ownerEmail'
-  | 'scannedAt'
-  | 'mailScanAt'
-  | 'jobsScanAt'
-  | 'jobsAdded'
-  | 'mailSyncPending'
-> {
+): Pick<Board, 'ownerEmail' | 'jobsScanAt' | 'jobsAdded'> {
   const d = object(value);
   if (d.schemaVersion !== 2) throw Error('Unsupported schema');
-  const scannedAt = string(d.scannedAt);
-  if (!Number.isFinite(Date.parse(scannedAt))) throw Error('Invalid scan date');
-  const mailScanAt = optionalScanDate(d.mailScanAt);
   const jobsScanAt = optionalScanDate(d.jobsScanAt);
   const jobsAdded = optionalCount(d.jobsAdded);
-  const mailSyncPending = optionalCount(d.mailSyncPending);
   return {
     ownerEmail: string(d.ownerEmail),
-    scannedAt,
-    ...(mailScanAt === undefined ? {} : { mailScanAt }),
     ...(jobsScanAt === undefined ? {} : { jobsScanAt }),
     ...(jobsScanAt === undefined || jobsAdded === undefined
       ? {}
       : { jobsAdded }),
-    ...(mailScanAt === undefined || mailSyncPending === undefined
-      ? {}
-      : { mailSyncPending }),
   };
 }

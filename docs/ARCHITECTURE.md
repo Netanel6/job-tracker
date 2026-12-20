@@ -5,7 +5,7 @@
 | Location                                                  | Responsibility                                                            |
 | --------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `src/app/page.tsx`                                        | Static server route; includes no private data                             |
-| `src/app/TrackerRoute.tsx`                                | Client lifecycle, service creation, clipboard/reload UI effects           |
+| `src/app/TrackerRoute.tsx`                                | Client lifecycle, service creation, fragment navigation, focus and reload |
 | `src/app/composition/tracker-client.ts`                   | Validated public Hosting config, Firebase SDK construction                |
 | `src/feature/tracker/domain`                              | Immutable models, repository contracts, status merge semantics            |
 | `src/feature/tracker/data`                                | Firebase auth/Firestore adapters, unknown-document decoding, transactions |
@@ -59,8 +59,8 @@ the message therefore asks the user to inspect synchronized state rather than cl
 that a timeout guarantees failure. Late results after sign-out/unmount are ignored.
 
 Renderable state contains loading/data/error/busy and the last reversible data change.
-It contains no navigation, clipboard or notification effect queue. Successful updates use
-the active route callback; clipboard and reload are owned by the route. No exactly-once
+It contains no navigation or notification effect queue. Successful updates use
+the active route callback. The route owns reload and hash navigation. No exactly-once
 side-effect guarantee is made.
 
 ## UI and security
@@ -69,7 +69,10 @@ Availability and application progress are independent. Explicit unknown resume u
 empty string; missing resume on an old history override inherits the original record.
 An explicit unsubmitted reset hides submission details. Native links, hash anchors,
 selects and details preserve keyboard and direct-link behavior. Closed vacancies retain
-readable source links but disable copying a submission request.
+readable source links. The route observes hash changes and focuses the selected section
+or record once board data is available. Only one section renders at a time. Section
+switches retain filters. A direct record link remounts the content with clean filters,
+showing all openings for a linked job. Authentication changes clear local filters.
 
 All private collection reads and status writes require the verified owner's identity in
 Firestore rules. Structured source documents can only be changed administratively. Firebase

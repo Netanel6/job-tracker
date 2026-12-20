@@ -18,10 +18,10 @@ describe('Firestore boundary', () => {
       }),
     ).toThrow();
   });
-  it('rejects old payloads and invalid scan timestamps', () => {
+  it('rejects old payloads and invalid owner metadata', () => {
     expect(() => decodeMetadata({ payload: '<html/>' })).toThrow();
     expect(() =>
-      decodeMetadata({ schemaVersion: 2, ownerEmail: 'x', scannedAt: 'bad' }),
+      decodeMetadata({ schemaVersion: 2, ownerEmail: 123 }),
     ).toThrow();
   });
   it('decodes application links as objects', () => {
@@ -67,30 +67,30 @@ it('accepts an optional date for new openings and rejects malformed timestamps',
   ).toThrow();
 });
 
-it('keeps scan reporting optional and ignores invalid optional metadata', () => {
-  const legacy = {
-    schemaVersion: 2,
-    ownerEmail: 'x',
-    scannedAt: board.scannedAt,
-  };
-  const expected = { ownerEmail: 'x', scannedAt: board.scannedAt };
-  expect(decodeMetadata(legacy)).toEqual(expected);
+it('loads jobs independently of obsolete or missing synchronization fields', () => {
+  const root = { schemaVersion: 2, ownerEmail: 'x' };
+  const expected = { ownerEmail: 'x' };
+  expect(decodeMetadata(root)).toEqual(expected);
   expect(
     decodeMetadata({
-      ...legacy,
-      mailScanAt: 'invalid',
-      jobsAdded: 0,
-      mailSyncPending: -1,
+      ...root,
+      scannedAt: 'invalid',
+      mailScanAt: '2026-12-04T20:00:00Z',
+      mailSyncPending: 2,
+      jobsScanAt: 'bad',
+      jobsAdded: 4,
     }),
   ).toEqual(expected);
-  const scanReport = {
-    mailScanAt: '2026-12-04T20:00:00Z',
-    jobsScanAt: '2026-12-04T19:45:00Z',
-    jobsAdded: 0,
-    mailSyncPending: 2,
-  };
-  expect(decodeMetadata({ ...legacy, ...scanReport })).toEqual({
+  const jobsScanAt = '2026-12-04T19:45:00Z';
+  for (const jobsAdded of [0, 4]) {
+    expect(decodeMetadata({ ...root, jobsScanAt, jobsAdded })).toEqual({
+      ...expected,
+      jobsScanAt,
+      jobsAdded,
+    });
+  }
+  expect(decodeMetadata({ ...root, jobsScanAt, jobsAdded: -1 })).toEqual({
     ...expected,
-    ...scanReport,
+    jobsScanAt,
   });
 });

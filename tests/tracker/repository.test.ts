@@ -39,7 +39,6 @@ describe('Firestore repository', () => {
       data: () => ({
         schemaVersion: 2,
         ownerEmail: 'owner@example.test',
-        scannedAt: '2026-12-03T10:00:00Z',
       }),
       metadata: { fromCache: false, hasPendingWrites: false },
     });
