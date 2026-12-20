@@ -76,3 +76,20 @@ undo. The production export contains no example route. No live data changes or d
 were performed. The production browser suite was blocked before running scenarios because
 the environment denied the preview server permission to listen on 127.0.0.1:4317 (EPERM).
 The updated desktop and mobile layout still needs visual verification.
+
+### Jobs-only scanner candidate
+
+The local `scanner/` package separates public discovery, official posting verification and
+create-only Firestore writes. Public Nisha, GotFriends, Geektime Insider and WorkFinder pages
+are bounded referral discovery; reading a public page is not full source coverage. Only an
+independently verified official listing can become an opening. Direct ATS feeds remain
+independent so a failed source does not discard openings from another source. Exact posting
+identity is used for duplicates; the scanner never reopens or changes existing openings or
+applications.
+
+Run the scanner fixtures with `python3 -B -m unittest discover -s scanner -q`.
+`python3 -B scanner/package_job.py` builds the Cloud Run loader from this checkout without
+credentials or deployment. Deploying this candidate requires the matching Firestore rules,
+the frontend, and the jobs-only Cloud Run package; pushing to the Hosting workflow alone
+does not update the scanner. Check a scheduled run and the owner-visible report after
+deployment, including a zero-result run. This section does not assert full source parity.

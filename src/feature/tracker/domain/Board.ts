@@ -46,6 +46,12 @@ export type Board = Readonly<{
   ownerEmail: string;
   jobsScanAt?: string;
   jobsAdded?: number;
+  jobScanCoverage?: {
+    checked: number;
+    total: number;
+    errors: number;
+    uncovered: number;
+  };
   openings: readonly Opening[];
   applications: readonly Application[];
   resumes: readonly Resume[];

@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/core/designsystem/Button';
 import type { Board, Status, StatusChange } from '../domain/Board';
 import { applicationLedger, ledgerState } from '../domain/ApplicationLedger';
@@ -23,13 +23,23 @@ function sectionFor(fragment: string) {
 }
 
 function JobScan({ board }: { board: Board }) {
+  const [clock, setClock] = useState<number>();
+  useEffect(() => {
+    const refresh = () => setClock(Date.now());
+    refresh();
+    const id = window.setInterval(refresh, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   if (!board.jobsScanAt) return null;
+  const stale =
+    clock !== undefined && clock - Date.parse(board.jobsScanAt) >= 3_600_000;
   return (
     <p className="job-scan">
       סריקת משרות אחרונה{' '}
       <time dateTime={board.jobsScanAt}>
         {scanDate.format(new Date(board.jobsScanAt))}
       </time>
+      {stale && <span> · לא התקבל דיווח חדש בשעה האחרונה</span>}
       {board.jobsAdded !== undefined && (
         <span>
           {' '}
@@ -39,6 +49,16 @@ function JobScan({ board }: { board: Board }) {
             : board.jobsAdded === 1
               ? 'נוספה משרה אחת'
               : `נוספו ${board.jobsAdded} משרות`}
+        </span>
+      )}
+      {board.jobScanCoverage && (
+        <span>
+          {' · '}נבדקו {board.jobScanCoverage.checked} מתוך{' '}
+          {board.jobScanCoverage.total} פידים
+          {board.jobScanCoverage.errors > 0 &&
+            ` · שגיאות: ${board.jobScanCoverage.errors}`}
+          {board.jobScanCoverage.uncovered > 0 &&
+            ` · מקורות ללא סריקה אוטומטית: ${board.jobScanCoverage.uncovered}`}
         </span>
       )}
     </p>
