@@ -77,3 +77,37 @@ showing all openings for a linked job. Authentication changes clear local filter
 All private collection reads and status writes require the verified owner's identity in
 Firestore rules. Structured source documents can only be changed administratively. Firebase
 web config is public by design; CLI OAuth credentials remain outside the browser bundle.
+
+## Scanner diagnostics
+
+`scanner/jobs_scan.py` returns `sources` plus an internal `mutationSources` attribution map
+alongside its existing mutation plan and totals. `scanner/diagnostics.py` owns per-run
+counters. Each request wrapper measures cumulative request milliseconds (not wall-clock
+run duration), counts requests/errors and emits only error types or HTTP status codes.
+Concurrent request counters use a lock; collector counters are updated by the owning
+collection thread after pool results are joined. No extra network requests or retries are
+introduced; existing eight-second request timeouts and worker limits remain in effect.
+
+Each configured source is `success`, `partial`, `failed`, `not_scanned` (another rotation)
+or `unsupported` (no adapter). Success means the bounded adapter completed, not exhaustive
+coverage of a website. Referral coverage is always labeled `bounded`; details found,
+details checked and deferred work expose the existing two-detail budget. Feed `postings`
+counts API rows; referral `postings` counts exact outbound referrals; TAU `postings` counts
+eligible listing rows, not every row in its page. These counts are not interchangeable.
+Matching rejection reasons are QA, off-target role, closure evidence, location, deadline,
+no match, unsupported input or unverified identity. Referral validation also records an
+unsupported provider. Existing selection predicates remain unchanged.
+
+`scanner/jobs_only.py` emits one JSON `job_scan_diagnostics` event per attempted scheduled
+run, including when snapshot, write or report persistence fails. Its `runId` equals the
+immutable Firestore report ID when that report is confirmed. Sources are empty when the
+snapshot fails before discovery; this is a failed run, not a successful zero-result scan.
+Use `reportVerified` separately from `outcome` to detect report-write failure.
+
+`planned` is not saved. `savedVerified` counts only completed create-and-readback batches;
+`writeConflicts` counts 409/412 single-document conflicts. `writeUnconfirmed` means the
+write or readback failed and the record might exist; it never authorizes an overwrite.
+Logs include no posting text, application records, credentials or exception messages.
+`sourceId` is a configured feed identity or public seed URL. Per-source details remain in
+structured stdout/Cloud Run logs; the existing six-field Firestore report and frontend
+contract are unchanged. Packaging explicitly includes the diagnostics module.

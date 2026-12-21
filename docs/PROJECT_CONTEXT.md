@@ -93,3 +93,24 @@ credentials or deployment. Deploying this candidate requires the matching Firest
 the frontend, and the jobs-only Cloud Run package; pushing to the Hosting workflow alone
 does not update the scanner. Check a scheduled run and the owner-visible report after
 deployment, including a zero-result run. This section does not assert full source parity.
+
+### Per-source diagnostics candidate — 2026-12-21
+
+The revised scanner sequence begins with diagnostics; subsequent gates are tracked in
+[IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md#scanner-expansion-sequence--2026-12-21).
+This candidate adds per-source structured logs and write attribution. It retains A–D
+rotation, existing matching predicates, source budgets and the six-field Firestore report.
+It does not yet implement unified scanning, new adapters or dashboard source monitoring.
+
+Validation in the cloud checkout used Python 3 and Node 24.24.0/npm 11.21.3 (within the
+repository engine ranges). All 23 scanner tests passed, including HTTP 403/429, timeouts,
+malformed versus empty feeds, referral depth, QA/location/match rejection, direct/referral
+duplicates, manual-record preservation, confirmed writes, conflicts and uncertain readback.
+An offline comparison against the base revision produced identical mutations, holds,
+aggregate statistics and completeness for all four rotation groups on the same fixture.
+The deterministic packaged loader compiled and includes the diagnostics module.
+`npm run check` passed: typecheck, lint, formatting, 43 frontend tests and production build.
+`npm run docs:check` passed. No frontend code changed; browser scenarios were not rerun.
+No production scan, Cloud Run deployment or Mac checkout synchronization was performed;
+the available checkout is in the cloud environment. Live source behavior and the cause of
+the reported production count decline remain unverified by these fixture-based checks.

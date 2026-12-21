@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import zlib
 
-FILES = ("jobs_only.py", "firestore_io.py", "jobs_scan.py", "scan.py", "public_referrals.py", "tau_jobs.py", "registry.json")
+FILES = ("diagnostics.py", "jobs_only.py", "firestore_io.py", "jobs_scan.py", "scan.py", "public_referrals.py", "tau_jobs.py", "registry.json")
 
 def build():
     root = Path(__file__).resolve().parent

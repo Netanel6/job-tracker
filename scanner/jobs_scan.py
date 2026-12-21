@@ -4,6 +4,7 @@ No Firestore, employer contact, submissions or inferred closing. The caller may
 commit returned plans only after independently enforcing the board contract.
 """
 from concurrent.futures import ThreadPoolExecutor
+from diagnostics import SourceDiagnostics
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -170,16 +171,20 @@ def normalize(kind, slug, company, row, now):
     workplace = plain(row.get("workplaceType")) + (" Remote" if row.get("isRemote") is True else "")
     if not role or len(role) > 140 or not loc or len(loc) > 140:
         return None, "unsupported"
-    if QA_TITLE.search(role) or QA_PRIMARY.search(body) or OFF_TARGET.search(role) or CLOSED.search(body):
-        return None, "excluded"
+    if QA_TITLE.search(role) or QA_PRIMARY.search(body):
+        return None, "qa"
+    if OFF_TARGET.search(role):
+        return None, "role"
+    if CLOSED.search(body):
+        return None, "closed"
     if not eligibility(loc, workplace):
-        return None, "excluded"
+        return None, "location"
     deadline = row.get("application_deadline")
     if deadline:
         try:
             cutoff = datetime.fromisoformat(str(deadline).replace("Z", "+00:00"))
             if cutoff.tzinfo is None or cutoff <= now:
-                return None, "excluded"
+                return None, "deadline"
         except ValueError:
             return None, "unverified"
     is_mobile = bool(MOBILE_TITLE.search(role))
@@ -202,7 +207,7 @@ def normalize(kind, slug, company, row, now):
         # Web engineering alone is not an integration or support role.
         if not (is_support or is_integration) and not re.search(
                 r"integrat(?:ion|ing)|implementation|troubleshoot|production debug|אינטגרצי|הטמעה", body, re.I):
-            return None, "excluded"
+            return None, "match"
         track, cv = ("tech", "engineering") if (not is_support and DEV_ROLE.search(role) and
                         re.search(r"developer|פיתוח|(?:build|develop) (?:api|integration|software)", role + " " + body, re.I)) else ("general", "technical")
         fit = "תיאור התפקיד משלב API עם אינטגרציה, יישום או פתרון תקלות."
@@ -214,7 +219,7 @@ def normalize(kind, slug, company, row, now):
         gap = "יש לבדוק דרישות סביבת עבודה, שירות לקוחות וותק לפי המודעה."
         source = "title"
     else:
-        return None, "excluded"
+        return None, "match"
     if SENIORITY_GAP.search(role):
         gap = "נדרשת בחינה של רמת הבכירות והיקף האחריות, בנוסף לדרישות המודעה."
     return {"target_id": f"{kind}-{slug.lower()}-{job_id}",
@@ -299,12 +304,27 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
         "manual_sources_uncovered": len(config["careerPages"]),
     }
 
-    def feed(entry):
+    # Include inactive rotation groups and listed pages without adapters explicitly.
+    diagnostics = {}
+    for rotation, cfg in registry.items():
+        for kind, slug, _ in cfg["feeds"]:
+            key = f"{kind}:{slug.casefold()}"
+            if key not in diagnostics or rotation == group:
+                diagnostics[key] = SourceDiagnostics(key, "feed", rotation == group)
+        for url in cfg["careerPages"]:
+            supported = url in {r[0] for r in SOURCES.values()} or url == "https://physics-h.tau.ac.il/positions"
+            kind = "official" if url == "https://physics-h.tau.ac.il/positions" else "referral"
+            if url not in diagnostics or rotation == group:
+                diagnostics[url] = SourceDiagnostics(url, kind, rotation == group, supported)
+    mutation_sources = {}
+
+    def feed(entry, diagnostic=None):
         kind, slug, _ = entry
         try:
             if kind not in ATS or not SLUG.fullmatch(slug):
                 return None
-            data = get_json(API[kind].format(slug))
+            reader = diagnostic.read(get_json) if diagnostic else get_json
+            data = reader(API[kind].format(slug))
             rows = data.get("jobs") if isinstance(data, dict) else None
             if not isinstance(rows, list) or len(rows) > MAX_ROWS:
                 return None
@@ -318,25 +338,33 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
     candidates, mutations, holds = [], [], 0
     docs, links, provider_ids = _board_keys(board)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for (kind, slug, company), rows in zip(entries, pool.map(feed, entries)):
+        for (kind, slug, company), rows in zip(entries, pool.map(
+                lambda entry: feed(entry, diagnostics[f"{entry[0]}:{entry[1].casefold()}"]), entries)):
+            diagnostic = diagnostics[f"{kind}:{slug.casefold()}"]
+            diagnostic.finish(rows is not None)
+            counts = diagnostic.value
             if rows is None:
                 stats["feed_errors"] += 1
                 continue
             stats["feeds_verified"] += 1
             stats["postings"] += len(rows)
+            counts["postings"] += len(rows)
             for row in rows:
                 lead, why = normalize(kind, slug, company, row, now)
                 if not lead:
                     holds += int(why == "unverified")
+                    counts["rejections"][why] += 1
                     continue
                 m = lead["data"]
                 link = link_key(m["url"])
                 external = (text_key(m["company"]), lead["job_id"])
                 if lead["target_id"].casefold() in docs or link in links or external in provider_ids:
                     stats["duplicates"] += 1
+                    counts["duplicates"] += 1
                     continue
                 stats[f'{lead["match"]}_matches'] += 1
-                candidates.append((kind, slug, lead))
+                counts["matched"] += 1
+                candidates.append((kind, slug, lead, diagnostic))
 
         # Aggregators are referral discovery only; an exact official ATS
         # listing still needs company, identity, eligibility and application checks.
@@ -344,24 +372,40 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
         known = {(kind, slug.casefold()): (slug, company)
                  for cfg in registry.values() for kind, slug, company in cfg["feeds"]}
         ref_seen = set()
-        public_reports = pool.map(lambda url: discover(url, get_html=get_html, budget=2), public_pages)
-        for report in public_reports:
+        public_reports = pool.map(lambda url: discover(
+            url, get_html=diagnostics[url].read(get_html), budget=2), public_pages)
+        for url, report in zip(public_pages, public_reports):
+            diagnostic = diagnostics[url]
+            counts = diagnostic.value
+            diagnostic.finish(report["checked"] > report["errors"])
+            counts["detailsFound"] = report["details_found"]
+            counts["detailsChecked"] = max(0, report["checked"] - 1)
+            counts["postings"] = len(report["referrals"])
+            counts["deferred"] += max(0, report["details_found"] - counts["detailsChecked"])
             stats["public_pages_checked"] += report["checked"]
             stats["public_errors"] += report["errors"]
             for ref in report["referrals"]:
                 kind, key, posting = ref["kind"], ref["board"], ref["posting"]
                 ref_id = (kind, key, posting)
-                if (ref_id in ref_seen or len(ref_seen) >= 8 or kind not in ATS
-                        or not SLUG.fullmatch(key) or len(posting) > 36):
+                if ref_id in ref_seen:
+                    counts["duplicates"] += 1
+                    continue
+                if len(ref_seen) >= 8:
+                    counts["deferred"] += 1
+                    continue
+                if kind not in ATS or not SLUG.fullmatch(key) or len(posting) > 36:
+                    counts["rejections"]["unsupported_provider"] += 1
                     continue
                 ref_seen.add(ref_id)
                 slug, employer = known.get((kind, key), (key, None))
                 if employer is None and kind != "greenhouse":
+                    counts["rejections"]["unverified"] += 1
                     holds += 1
                     continue
-                rows = feed((kind, slug, employer))
+                rows = feed((kind, slug, employer), diagnostic)
                 if rows is None:
                     stats["public_errors"] += 1
+                    counts["rejections"]["unverified"] += 1
                     continue
                 if kind == "greenhouse":
                     exact = [r for r in rows if isinstance(r, dict) and str(r.get("id")) == posting]
@@ -371,39 +415,48 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
                               (safe_url(r.get("jobUrl")) and
                                safe_url(r["jobUrl"]).path.rstrip("/").split("/")[-1].casefold() == posting))]
                 if len(exact) != 1:
+                    counts["rejections"]["unverified"] += 1
                     holds += 1
                     continue
                 actual = exact[0]
                 real_employer = employer or plain(actual.get("company_name"))
                 if not real_employer or len(real_employer) > 140:
+                    counts["rejections"]["unverified"] += 1
                     holds += 1
                     continue
                 stats["referral_feeds_verified"] += 1
                 lead, why = normalize(kind, slug, real_employer, actual, now)
                 if not lead:
                     holds += int(why == "unverified")
+                    counts["rejections"][why] += 1
                     continue
                 m = lead["data"]
                 if (lead["target_id"].casefold() in docs
                         or link_key(m["url"]) in links or (text_key(m["company"]), lead["job_id"]) in provider_ids):
                     stats["duplicates"] += 1
+                    counts["duplicates"] += 1
                     continue
                 stats[f'{lead["match"]}_matches'] += 1
-                candidates.append((kind, slug, lead))
+                counts["matched"] += 1
+                candidates.append((kind, slug, lead, diagnostic))
 
         def checked(item):
-            kind, slug, lead = item
+            kind, slug, lead, diagnostic = item
             try:
-                return _valid_apply(kind, slug, lead, get_json, get_html)
+                return _valid_apply(kind, slug, lead, diagnostic.read(get_json), diagnostic.read(get_html))
             except (OSError, ValueError, TypeError, KeyError):
                 return False
 
         queued = candidates[:MAX_MUTATIONS]
         holds += len(candidates) - len(queued)
-        for (_, _, lead), is_open in zip(queued, pool.map(checked, queued)):
+        for _, _, _, diagnostic in candidates[MAX_MUTATIONS:]:
+            diagnostic.value["deferred"] += 1
+        for (_, _, lead, diagnostic), is_open in zip(queued, pool.map(checked, queued)):
+            counts = diagnostic.value
             if not is_open:
                 holds += 1
                 stats["application_checks_failed"] += 1
+                counts["applicationFailures"] += 1
                 continue
             m = lead["data"]
             key = lead["target_id"].casefold()
@@ -411,19 +464,28 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
             external = (text_key(m["company"]), lead["job_id"])
             if key in docs or link in links or external in provider_ids:
                 stats["duplicates"] += 1
+                counts["duplicates"] += 1
                 continue
             docs.add(key)
             if link:
                 links.add(link)
             provider_ids.add(external)
             stats["applications_verified"] += 1
+            counts["planned"] += 1
+            mutation_sources[lead["target_id"]] = diagnostic.value["sourceId"]
             mutations.append({"collection": "openings", "id": lead["target_id"],
                               "data": lead["data"], "create": True})
 
     stats["official_sources_verified"] = 0
     if "https://physics-h.tau.ac.il/positions" in config["careerPages"]:
         from tau_jobs import discover as discover_tau
-        report = discover_tau(now, get_html=get_html)
+        diagnostic = diagnostics["https://physics-h.tau.ac.il/positions"]
+        counts = diagnostic.value
+        report = discover_tau(now, get_html=diagnostic.read(get_html))
+        diagnostic.finish(report["stats"]["listing_verified"] == 1)
+        counts["postings"] = report["stats"].get("eligible_rows", len(report["leads"]))
+        counts["matched"] = len(report["leads"])
+        counts["rejections"]["unverified"] += report["stats"]["holds"]
         stats["official_sources_verified"] = int(report["stats"]["listing_verified"] == 1)
         if report["complete"]:
             stats["manual_sources_uncovered"] -= 1
@@ -434,14 +496,17 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
             identity = link_key(lead["url"])
             if not identity or identity[0] != "tau" or identity != link_key(lead["detailUrl"]):
                 holds += 1
+                counts["rejections"]["unverified"] += 1
                 continue
             target = "tau-" + identity[1] + "-" + identity[2]
             external = (text_key(lead["company"]), identity[1])
             if (target in docs or "tau-" + identity[1] in docs or identity in links
                     or external in provider_ids):
                 stats["duplicates"] += 1
+                counts["duplicates"] += 1
                 continue
             if len(mutations) >= MAX_MUTATIONS:
+                counts["deferred"] += 1
                 holds += 1
                 continue
             data = {k: lead[k] for k in ("company", "role", "location", "url", "source", "track", "cv")}
@@ -452,7 +517,10 @@ def collect(board, now, group, *, registry=None, get_json=fetch_json, get_html=f
             links.add(identity)
             provider_ids.add(external)
             stats["applications_verified"] += 1
+            counts["planned"] += 1
+            mutation_sources[target] = diagnostic.value["sourceId"]
             mutations.append({"collection": "openings", "id": target, "data": data, "create": True})
     return {"mutations": mutations, "holds": holds, "stats": stats,
+            "sources": [d.export() for d in diagnostics.values()], "mutationSources": mutation_sources,
             "complete": bool(entries or stats["official_sources_verified"]) and not stats["feed_errors"]
                         and not stats["public_errors"] and not holds}
